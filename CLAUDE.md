@@ -206,6 +206,11 @@ Las Condes, Lo Barnechea y Chamisero) quedaron **sin asignar** a propósito.
 Benjamín quedó con 71. Ese mismo día el usuario le asignó desde el panel
 Chicureo (Aramco, `aramco-9308`) y Chamisero (Shell, `shell-408`), y se
 agregaron a su jornada ya iniciada (`tiendaIds`) para que las viera ese día.
+**2026-11-27:** Santi pasó a tener **todas las Copec de Santiago** (15,
+incluida Pronto Costanera E0, `copec-64079`, que era de José Tomás — este
+quedó sin tiendas). Sus 4 anteriores (Parque Arauco, Providencia 2501,
+Chicureo, Chamisero) quedaron **sin asignar**. Quedó: Benjamín 71, Santi 15,
+44 de Santiago sin asignar.
 
 Las tiendas **fuera de Santiago** ("de región") no se visitan nunca en
 persona — se hacen seguimiento por teléfono/WhatsApp/correo. Desde
@@ -235,7 +240,9 @@ la app ya es web, no tenía sentido duplicar auth/Firestore/hosting en otro
 proyecto. Pantallas: `AdminTiendasScreen` (buscar/filtrar las 223 tiendas,
 Santiago/Región/todas) → `AdminTiendaDetalleScreen` (asignar
 `vendedorAsignadoId`, cambiar `esMinima`) y `AdminVendedoresScreen` →
-`AdminVendedorDetalleScreen` (cambiar `rol`, fijar `minimoDiario`).
+`AdminVendedorDetalleScreen` (cambiar `rol`, fijar `minimoDiario`; desde
+2026-11-30 lista sus tiendas asignadas con "Quitar", que confirma y deja la
+tienda **sin asignar** — no la borra).
 Desde 2026-11-16 también `AdminVisitasScreen` (link "Ver visitas" en
 `AdminTiendasScreen`): todas las visitas de todos los vendedores agrupadas por
 fecha, con filtro por vendedor y búsqueda por tienda →
