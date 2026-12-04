@@ -25,8 +25,8 @@ function normalizar(texto: string) {
  * productos hay en el exhibidor y en la bodega — solo presencia, por sabor,
  * sin cantidades. Se precarga con el último inventario de la tienda para que
  * el vendedor solo corrija lo que cambió. Para continuar sin marcar nada hay
- * que confirmar "vacío" (si no, no se distingue de saltarse el paso), y la
- * bodega admite "No pude revisarla".
+ * que confirmar "vacío" (si no, no se distingue de saltarse el paso) salvo
+ * que lo precargado ya dijera vacío, y la bodega admite "No pude revisarla".
  */
 export default function InventarioScreen({ navigation, route }: Props) {
   const { tiendaId } = route.params;
@@ -42,12 +42,18 @@ export default function InventarioScreen({ navigation, route }: Props) {
     const delBorrador = borrador?.tiendaId === tiendaId ? borrador.inventario : undefined;
     const fuente = delBorrador ?? tienda?.ultimoInventario;
     const solo = (items?: ItemInventario[]) => new Set((items ?? []).map((i) => i.productoId).filter((id) => ids.has(id)));
+    // 2026-12-04 (reclamo de Santi): si lo precargado decía "vacío" o "bodega
+    // no revisada", antes había que volver a marcarlo para poder seguir, aunque
+    // nada hubiera cambiado. Ahora lo precargado cuenta como ya confirmado,
+    // igual que cuando la bodega traía productos. Sin precarga (primera visita)
+    // sigue siendo obligatorio confirmar "vacío".
     return {
       exhibidor: solo(fuente?.exhibidor),
       bodega: fuente?.bodegaRevisada === false ? new Set<string>() : solo(fuente?.bodega),
-      bodegaRevisada: delBorrador ? delBorrador.bodegaRevisada : true,
+      bodegaRevisada: fuente ? fuente.bodegaRevisada !== false : true,
       fechaPrecarga: !delBorrador && tienda?.ultimoInventario ? tienda.ultimoInventario.fecha : undefined,
-      vacioConfirmado: !!delBorrador,
+      exhibidorVacio: !!fuente && !(fuente.exhibidor ?? []).length,
+      bodegaVacia: !!fuente && fuente.bodegaRevisada !== false && !(fuente.bodega ?? []).length,
     };
   });
   const [marcados, setMarcados] = useState<Record<Lugar, Set<string>>>({
@@ -55,8 +61,8 @@ export default function InventarioScreen({ navigation, route }: Props) {
     bodega: inicial.bodega,
   });
   const [bodegaRevisada, setBodegaRevisada] = useState(inicial.bodegaRevisada);
-  const [exhibidorVacio, setExhibidorVacio] = useState(inicial.vacioConfirmado && !inicial.exhibidor.size);
-  const [bodegaVacia, setBodegaVacia] = useState(inicial.vacioConfirmado && !inicial.bodega.size);
+  const [exhibidorVacio, setExhibidorVacio] = useState(inicial.exhibidorVacio);
+  const [bodegaVacia, setBodegaVacia] = useState(inicial.bodegaVacia);
   const [busqueda, setBusqueda] = useState('');
 
   const visibles = useMemo(() => {

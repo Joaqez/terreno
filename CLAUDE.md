@@ -211,6 +211,10 @@ incluida Pronto Costanera E0, `copec-64079`, que era de José Tomás — este
 quedó sin tiendas). Sus 4 anteriores (Parque Arauco, Providencia 2501,
 Chicureo, Chamisero) quedaron **sin asignar**. Quedó: Benjamín 71, Santi 15,
 44 de Santiago sin asignar.
+**2026-12-02:** pasaron de Benjamín a Santi 8 Aramco (Salida Norte, Camberra,
+Ruta 68, Hugo Bravo, Pajaritos/Riesco, Ciudad Satélite, Intermodal La
+Cisterna, Gran Avenida P.10). Santi conserva sus Copec. Quedó: Santi 25,
+Benjamín 61 (incluye cambios hechos antes desde el panel).
 
 Las tiendas **fuera de Santiago** ("de región") no se visitan nunca en
 persona — se hacen seguimiento por teléfono/WhatsApp/correo. Desde
@@ -311,7 +315,9 @@ al revés — se decide el tipo después de la conversación con el encargado:
    catálogo no trae la línea, se deduce de marca + puffs + nombre). Reglas
    del equipo: para seguir sin marcar nada hay que confirmar "El exhibidor
    está vacío" / "La bodega está vacía" (para no confundirlo con saltarse el
-   paso); existe "No pude revisar la bodega" (`bodegaRevisada: false`,
+   paso) — **salvo que lo precargado ya dijera vacío o "bodega no revisada"**:
+   desde 2026-12-04 eso cuenta como confirmado (reclamo de Santi: lo obligaba
+   a cambiar algo que no había cambiado); existe "No pude revisar la bodega" (`bodegaRevisada: false`,
    distinto de vacía); **se precarga** con el último inventario de la
    tienda (`Tienda.ultimoInventario`, que se reescribe al finalizar cada
    visita presencial — vive en la tienda para que funcione sin señal y es
