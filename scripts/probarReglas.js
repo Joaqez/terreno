@@ -94,6 +94,14 @@ const reporte = (extra = {}) => ({
   version: 1,
   ...extra,
 });
+const REVISION = (estado) => ({
+  estado,
+  motivo: estado === 'aprobado' ? '' : 'Falta foto',
+  porId: uidDe('supervisor'),
+  porNombre: 'Sup',
+  en: '2026-12-07T13:00:00Z',
+  version: 1,
+});
 const tiendaRuta = { id: 't1', nombre: 'Tienda', esMinima: true, vendedorAsignadoId: uidDe('vendedor') };
 
 const FIRESTORE = [
@@ -218,6 +226,40 @@ const FIRESTORE = [
     nuevo: reporte({ estado: 'aprobado' }),
   }),
   caso('externo NO borra reportes', NO, 'externo', 'delete', 'reportesTienda/r1', { actual: reporte() }),
+
+  // Revisión (E3): solo supervisores; el autor reenvía correcciones.
+  caso('supervisor aprueba un reporte', SI, 'supervisor', 'update', 'reportesTienda/r1', {
+    actual: reporte(),
+    nuevo: reporte({ estado: 'aprobado', revision: REVISION('aprobado'), historial: [REVISION('aprobado')] }),
+  }),
+  caso('supervisor pide corrección', SI, 'supervisor', 'update', 'reportesTienda/r1', {
+    actual: reporte(),
+    nuevo: reporte({ estado: 'requiere_correccion', revision: REVISION('requiere_correccion'), historial: [REVISION('requiere_correccion')] }),
+  }),
+  caso('vendedor NO aprueba reportes', NO, 'vendedor', 'update', 'reportesTienda/r1', {
+    actual: reporte(),
+    nuevo: reporte({ estado: 'aprobado', revision: REVISION('aprobado') }),
+  }),
+  caso('externo reenvía una corrección (versión + 1)', SI, 'externo', 'update', 'reportesTienda/r1', {
+    actual: reporte({ estado: 'requiere_correccion', revision: REVISION('requiere_correccion'), historial: [REVISION('requiere_correccion')] }),
+    nuevo: reporte({ version: 2, revision: REVISION('requiere_correccion'), historial: [REVISION('requiere_correccion')] }),
+  }),
+  caso('externo NO reenvía corrección sin subir la versión', NO, 'externo', 'update', 'reportesTienda/r1', {
+    actual: reporte({ estado: 'requiere_correccion', revision: REVISION('requiere_correccion'), historial: [REVISION('requiere_correccion')] }),
+    nuevo: reporte({ revision: REVISION('requiere_correccion'), historial: [REVISION('requiere_correccion')] }),
+  }),
+  caso('externo NO borra el historial al corregir', NO, 'externo', 'update', 'reportesTienda/r1', {
+    actual: reporte({ estado: 'requiere_correccion', revision: REVISION('requiere_correccion'), historial: [REVISION('requiere_correccion')] }),
+    nuevo: reporte({ version: 2 }),
+  }),
+  caso('externo NO reabre un reporte rechazado', NO, 'externo', 'update', 'reportesTienda/r1', {
+    actual: reporte({ estado: 'rechazado', revision: REVISION('rechazado'), historial: [REVISION('rechazado')] }),
+    nuevo: reporte({ version: 2, revision: REVISION('rechazado'), historial: [REVISION('rechazado')] }),
+  }),
+  caso('externo NO corrige un reporte de otro', NO, 'externo', 'update', 'reportesTienda/r1', {
+    actual: reporte({ autorId: uidDe('otroExterno'), estado: 'requiere_correccion' }),
+    nuevo: reporte({ autorId: uidDe('otroExterno'), version: 2 }),
+  }),
   caso('externo lista los reportes de su tienda', SI, 'externo', 'list', 'reportesTienda/r1', { actual: reporte() }),
   caso('externo NO lee reportes de otra tienda', NO, 'externo', 'list', 'reportesTienda/r1', {
     actual: reporte({ tiendaId: 'copec-60512' }),

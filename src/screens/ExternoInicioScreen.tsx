@@ -41,6 +41,7 @@ export default function ExternoInicioScreen({ navigation }: Props) {
   const semanaActual = semanaISO(fechaHoyChile());
   const estaSemana = reportesTienda.filter((r) => r.semana === semanaActual).length;
   const ultimo = reportesTienda[0];
+  const porCorregir = reportesTienda.filter((r) => r.estado === 'requiere_correccion' && r.autorId === vendedor.id).length;
 
   function abrirModulo(clave: string) {
     if (clave === 'historial') return navigation.navigate('MisReportes');
@@ -93,6 +94,16 @@ export default function ExternoInicioScreen({ navigation }: Props) {
           )}
         </View>
 
+        {/* Reportes devueltos para corregir (E3). */}
+        {porCorregir ? (
+          <Pressable style={styles.corregir} onPress={() => navigation.navigate('MisReportes')}>
+            <Text style={styles.corregirTitulo}>
+              {porCorregir === 1 ? 'Tienes un reporte para corregir' : `Tienes ${porCorregir} reportes para corregir`}
+            </Text>
+            <Text style={styles.corregirTexto}>Toca para ver qué te pidieron.</Text>
+          </Pressable>
+        ) : null}
+
         {/* Resumen de reportes (E2). El objetivo de 8 llega en E4. */}
         <View style={styles.resumen}>
           <Text style={styles.resumenTexto}>
@@ -109,7 +120,7 @@ export default function ExternoInicioScreen({ navigation }: Props) {
         <View style={styles.grilla}>
           {MODULOS.map((m) => {
             const listo = m.listo && (m.clave !== 'reporte' || (tienda && productos.length > 0));
-            const titulo = m.clave === 'reporte' && borradorReporte ? 'Seguir reporte' : m.titulo;
+            const titulo = m.clave === 'reporte' && borradorReporte ? (borradorReporte.corrigiendo ? 'Seguir corrección' : 'Seguir reporte') : m.titulo;
             const detalle = m.clave === 'reporte' && borradorReporte ? 'Tienes uno a medias' : m.detalle;
             return (
               <Pressable
@@ -197,6 +208,9 @@ const styles = StyleSheet.create({
   },
   tiendaNombre: { color: colors.accentInk, fontSize: 21, fontWeight: '700' },
   tiendaDireccion: { color: colors.accentInk, opacity: 0.85, fontSize: 14.5, marginTop: 4 },
+  corregir: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md },
+  corregirTitulo: { fontSize: 16, fontWeight: '700', color: colors.danger },
+  corregirTexto: { fontSize: 14, color: colors.ink, marginTop: 2 },
   resumen: {
     backgroundColor: colors.accentSoft,
     borderRadius: radius.md,

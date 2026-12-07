@@ -13,6 +13,8 @@ import { useTerrenoStore } from '../lib/store';
 import { colors, spacing } from '../theme';
 import AdminChecklistScreen from '../screens/AdminChecklistScreen';
 import AdminJefeDetalleScreen from '../screens/AdminJefeDetalleScreen';
+import AdminReporteDetalleScreen from '../screens/AdminReporteDetalleScreen';
+import AdminReportesScreen from '../screens/AdminReportesScreen';
 import AdminJefesScreen from '../screens/AdminJefesScreen';
 import AdminTiendaDetalleScreen from '../screens/AdminTiendaDetalleScreen';
 import ChecklistScreen from '../screens/ChecklistScreen';
@@ -101,6 +103,8 @@ const linking: LinkingOptions<RootStackParamList> = {
       AdminJefes: 'admin/jefes',
       AdminJefeDetalle: 'admin/jefe',
       AdminChecklist: 'admin/checklist',
+      AdminReportes: 'admin/reportes',
+      AdminReporteDetalle: 'admin/reporte',
       ReporteStock: 'reporte/stock',
       ReporteExhibidor: 'reporte/exhibidor',
       ReporteFotos: 'reporte/fotos',
@@ -245,6 +249,8 @@ export default function RootNavigator({ autenticado }: { autenticado: boolean })
             <Stack.Screen name="AdminJefes" component={AdminJefesScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminJefeDetalle" component={AdminJefeDetalleScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminChecklist" component={AdminChecklistScreen} options={{ title: '' }} />
+            <Stack.Screen name="AdminReportes" component={AdminReportesScreen} options={{ title: '' }} />
+            <Stack.Screen name="AdminReporteDetalle" component={AdminReporteDetalleScreen} options={{ title: '' }} />
             <Stack.Screen name="TiendasRegion" component={TiendasRegionScreen} options={{ title: '' }} />
             <Stack.Screen name="ObservacionRegion" component={ObservacionRegionScreen} options={{ title: '' }} />
           </>

@@ -58,7 +58,11 @@ export interface InventarioTienda {
 /** Último inventario registrado en una tienda: precarga la visita siguiente y se ve en el panel. */
 export interface UltimoInventario extends InventarioTienda {
   fecha: string; // ISO
-  visitaId: string;
+  /** De una visita de vendedor... */
+  visitaId?: string;
+  /** ...o de un reporte de tienda aprobado (E3, 2026-12-07; unidades > 0 = presente). */
+  reporteId?: string;
+  /** Quién lo registró (vendedor o persona de tienda). */
   vendedorId: string;
 }
 
@@ -147,6 +151,22 @@ export interface ReporteTienda {
   observaciones: string;
   estado: EstadoReporte;
   /** Sube con cada corrección (E3): una corrección no crea otro reporte. */
+  version: number;
+  /** Última revisión de un supervisor (E3). */
+  revision?: RevisionReporte;
+  /** Todas las revisiones, de la primera a la última (E3). */
+  historial?: RevisionReporte[];
+}
+
+/** Lo que decide un supervisor sobre un reporte (E3, 2026-12-07). Solo aprueban supervisores. */
+export interface RevisionReporte {
+  estado: Exclude<EstadoReporte, 'enviado'>;
+  /** Obligatorio al rechazar o pedir corrección. */
+  motivo: string;
+  porId: string;
+  porNombre: string;
+  en: string; // ISO
+  /** Versión del reporte que se revisó. */
   version: number;
 }
 
@@ -299,7 +319,16 @@ export interface Vendedor {
  */
 export interface EventoAuditoria {
   id: string;
-  accion: 'aprobar_solicitud' | 'rechazar_solicitud' | 'cambiar_rol' | 'cambiar_tienda' | 'desactivar' | 'reactivar';
+  accion:
+    | 'aprobar_solicitud'
+    | 'rechazar_solicitud'
+    | 'cambiar_rol'
+    | 'cambiar_tienda'
+    | 'desactivar'
+    | 'reactivar'
+    | 'aprobar_reporte'
+    | 'rechazar_reporte'
+    | 'pedir_correccion';
   porId: string;
   /** uid de la cuenta afectada. */
   cuentaId: string;

@@ -39,6 +39,9 @@ export default function ReporteEnviarScreen({ navigation }: Props) {
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Title>Revisa y envía</Title>
         <Subtitle>Agrega lo que quieras contar y revisa el resumen.</Subtitle>
+        {b.corrigiendo?.revision?.motivo ? (
+          <Text style={styles.corrigiendo}>Te pidieron corregir: {b.corrigiendo.revision.motivo}</Text>
+        ) : null}
 
         <Text style={styles.etiqueta}>Observaciones</Text>
         <TextInput
@@ -80,7 +83,7 @@ export default function ReporteEnviarScreen({ navigation }: Props) {
       </ScrollView>
 
       <View style={styles.pie}>
-        <PrimaryButton title="Enviar reporte" onPress={enviar} />
+        <PrimaryButton title={b.corrigiendo ? "Reenviar reporte corregido" : "Enviar reporte"} onPress={enviar} />
       </View>
     </Screen>
   );
@@ -128,6 +131,7 @@ const styles = StyleSheet.create({
   fila: { paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   filaTitulo: { fontSize: 13, fontWeight: '700', color: colors.inkFaint, textTransform: 'uppercase' },
   filaTexto: { fontSize: 15, color: colors.ink, marginTop: 2, lineHeight: 21 },
+  corrigiendo: { fontSize: 14.5, color: colors.danger, fontWeight: '600', marginTop: spacing.sm },
   nota: { fontSize: 13.5, color: colors.inkFaint, marginTop: spacing.md },
   pie: { paddingTop: spacing.md },
 });

@@ -162,6 +162,14 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Notificaciones dentro de la app: "reporte por revisar" para internos; "aprobado / rechazado / corregir" para el externo.
 - **Listo cuando** un rechazo no suma y una corrección no crea un reporte nuevo.
 
+**Estado (2026-12-07): construida, en el canal dev; reglas sin publicar.** D2 = **solo supervisores aprueban**; D4 = **sí**, un reporte aprobado actualiza `ultimoInventario` de la tienda (unidades > 0 = presente) si es más nuevo que el que había.
+- Panel: `AdminReportesScreen` ("Por revisar" en vivo / "Todos", link en Administración y aviso en el Inicio del supervisor) → `AdminReporteDetalleScreen` (stock con lo urgente primero, exhibidor, fotos con "ya usada en otro reporte", observaciones, revisiones) con **Aprobar**, **Pedir corrección** y **Rechazar** (estos dos con motivo, que ve la persona de la tienda). La ficha de tienda lista sus reportes y el "último inventario" puede venir de un reporte.
+- Persona de tienda: aviso en el inicio si tiene reportes para corregir; en el historial ve el motivo y "Corregir reporte", que reabre el mismo reporte (mismo id, versión + 1, misma semana para E4, revisiones intactas).
+- `revision` + `historial` en el reporte; cada decisión queda también en `auditoria`.
+- Reglas: 131 pruebas (8 nuevas). Solo un supervisor revisa; el autor solo reenvía una corrección sin tocar el historial.
+- **Encontrado al probar E2:** el primer reporte de prueba (Alejandro, 11:03) subió la foto pero el reporte nunca llegó al servidor, y la app no avisó. Las reglas no eran (se probó en vivo creando y borrando un reporte como Alejandro). Arreglo: la cola ahora avisa los rechazos que no son de red, reintenta al volver la señal, y el historial muestra "Sin enviar todavía" con el error. Causa exacta aún sin confirmar (posible: ventana de incógnito cerrada antes de enviar).
+- Pendiente para después: que el vendedor asignado vea los reportes de sus tiendas (por ahora solo el panel).
+
 ### E4 — Objetivos y reconocimiento (M) · necesita D5, D9
 - Configuración en el panel (`objetivos`) sin valores fijos en el código.
 - Cálculo: reportes aprobados ordenados por fecha de envío, máximo N por semana lunes a domingo en hora de Chile y separación mínima; cada 8 contabilizados se cierra un ciclo y empieza otro. Los adicionales se envían igual, pero no suman.

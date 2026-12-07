@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ItemChecklist, LineaStock, PreguntaMantencion, Producto } from '../types';
+import { InventarioTienda, ItemChecklist, LineaStock, PreguntaMantencion, Producto, RevisionReporte } from '../types';
 import { agruparPorLinea } from './catalogo';
 
 /** Nombre corto por producto ("V80 · Blueberry Ice") a partir de su línea y sabor. */
@@ -53,6 +53,19 @@ export const TEXTO_ESTADO: Record<EstadoLinea, string> = {
   ok: '',
 };
 
+/**
+ * Unidades → presencia (E3): un reporte aprobado actualiza lo precargado en
+ * "Productos en tienda" de los vendedores. Más de 0 = presente.
+ */
+export function presenciaDeStock(stock: LineaStock[], bodegaRevisada: boolean): InventarioTienda {
+  const item = (l: LineaStock) => ({ productoId: l.productoId, nombre: l.nombre, sku: l.sku });
+  return {
+    exhibidor: stock.filter((l) => (l.exhibicion ?? 0) > 0).map(item),
+    bodega: bodegaRevisada ? stock.filter((l) => (l.bodega ?? 0) > 0).map(item) : [],
+    bodegaRevisada,
+  };
+}
+
 /** Semana ISO ("2026-W50") de una fecha YYYY-MM-DD (lunes a domingo). */
 export function semanaISO(fechaYMD: string): string {
   const [y, m, d] = fechaYMD.split('-').map(Number);
@@ -90,6 +103,9 @@ export interface BorradorReporte {
   exhibicion: ItemChecklist[];
   fotos: { url: string; huella: string; tomadaEn: string; repetida?: boolean }[];
   observaciones: string;
+  /** Si es la corrección de un reporte ya enviado (E3): se reenvía con el
+   * mismo id y versión + 1, conservando las revisiones anteriores. */
+  corrigiendo?: { version: number; semana: string; revision?: RevisionReporte; historial?: RevisionReporte[] };
 }
 
 const claveBorrador = (uid: string) => `terreno:borrador-reporte:${uid}`;

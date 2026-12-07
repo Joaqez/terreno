@@ -654,7 +654,13 @@ app. **No está implementado ni diseñado todavía.** Antes de construirlo:
   tiendas/jornada/visitas en `AsyncStorage` para que abrir la app sin señal
   muestre algo en vez de spinner infinito, y guarda cada escritura en disco
   antes de intentarla para que sobreviva si la app se cierra sin señal
-  (`reintentarPendientes()` se corre al iniciar sesión). **Bug real
+  (`reintentarPendientes()` se corre al iniciar sesión y, desde 2026-12-07,
+  también cuando el navegador recupera la red). **Desde 2026-12-07 los
+  rechazos que no son de red** (permisos, datos inválidos) ya no quedan en
+  silencio: se avisa en pantalla y `useColaPendiente` expone lo que sigue en
+  la cola (el historial de reportes de tienda muestra "Sin enviar todavía"
+  con el error). Ojo: la cola vive en el navegador, no en la cuenta — una
+  ventana de incógnito cerrada se lleva lo que no alcanzó a enviar. **Bug real
   encontrado y arreglado 2026-09-15**: la caché no tiene fecha — si al
   loguearse Firestore confirma que no hay jornada para hoy pero la caché
   tenía una de un día anterior, `inicializar()` en `store.ts` ahora limpia

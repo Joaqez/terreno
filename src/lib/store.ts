@@ -14,7 +14,7 @@ import {
 import { db } from './firebase';
 import { escribirConCola, guardarCache, leerCache, reintentarPendientes } from './offline';
 import { productosParaTienda } from './catalogo';
-import { BorradorReporte, guardarBorradorReporte, leerBorradorReporte, semanaISO } from './reportes';
+import { BorradorReporte, guardarBorradorReporte, leerBorradorReporte, presenciaDeStock, semanaISO } from './reportes';
 import {
   EventoAuditoria,
   FueraDeRango,
@@ -27,6 +27,7 @@ import {
   PreguntaMantencion,
   Producto,
   ReporteTienda,
+  RevisionReporte,
   RolVendedor,
   SolicitudAcceso,
   Tienda,
@@ -137,6 +138,7 @@ let unsubJefes: Unsubscribe | null = null;
 let unsubPreguntas: Unsubscribe | null = null;
 let unsubSolicitudes: Unsubscribe | null = null;
 let unsubReportes: Unsubscribe | null = null;
+let unsubPorRevisar: Unsubscribe | null = null;
 
 type SetEstado = (parcial: Partial<TerrenoState>) => void;
 
@@ -311,6 +313,17 @@ interface TerrenoState {
   descartarBorradorReporte: () => void;
   /** Envía el reporte (por la cola: sin señal queda pendiente y se manda solo). */
   enviarReporte: () => ReporteTienda | null;
+  /** Abre un reporte devuelto para corregir como borrador. false si hay otro reporte a medias. */
+  corregirReporte: (reporte: ReporteTienda) => boolean;
+
+  // ---- Revisión de reportes (supervisores, E3) ----
+  /** Reportes "enviado" esperando revisión, en vivo (solo supervisores). */
+  reportesPorRevisar: ReporteTienda[];
+  /** Últimos 500 reportes de todas las tiendas, para el panel (se cargan al entrar). */
+  reportesAdmin: ReporteTienda[];
+  cargandoReportesAdmin: boolean;
+  cargarReportesAdmin: () => Promise<void>;
+  revisarReporte: (reporte: ReporteTienda, estado: RevisionReporte['estado'], motivo: string) => void;
   rechazarSolicitud: (solicitud: SolicitudAcceso) => void;
 }
 
@@ -331,6 +344,9 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
   solicitudesAcceso: [],
   reportesTienda: [],
   borradorReporte: null,
+  reportesPorRevisar: [],
+  reportesAdmin: [],
+  cargandoReportesAdmin: false,
 
   setVendedorAutenticado: (usuario) => {
     set({
@@ -346,6 +362,8 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
 
   cerrarSesionLocal: () => {
     detenerEscuchas();
+    unsubPorRevisar?.();
+    unsubPorRevisar = null;
     unsubSolicitudes?.();
     unsubSolicitudes = null;
     set({
@@ -364,6 +382,8 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       solicitudesAcceso: [],
       reportesTienda: [],
       borradorReporte: null,
+      reportesPorRevisar: [],
+      reportesAdmin: [],
     });
   },
 
@@ -442,12 +462,22 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       // en el panel de vendedores).
       unsubSolicitudes?.();
       unsubSolicitudes = null;
+      unsubPorRevisar?.();
+      unsubPorRevisar = null;
       if (perfil.rol === 'supervisor') {
         unsubSolicitudes = onSnapshot(solicitudesCol, (snap) => {
           set({
             solicitudesAcceso: snap.docs
               .map((d) => ({ id: d.id, ...d.data() }) as SolicitudAcceso)
               .sort((a, b) => b.creadaEn.localeCompare(a.creadaEn)),
+          });
+        });
+        // Reportes de tiendas esperando revisión (E3): aviso en Inicio y en el panel.
+        unsubPorRevisar = onSnapshot(query(reportesCol, where('estado', '==', 'enviado')), (snap) => {
+          set({
+            reportesPorRevisar: snap.docs
+              .map((d) => ({ id: d.id, ...d.data() }) as ReporteTienda)
+              .sort((a, b) => a.enviadoEn.localeCompare(b.enviadoEn)),
           });
         });
       }
@@ -798,6 +828,7 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
     const { borradorReporte: b, vendedor } = get();
     if (!b) return null;
     const enviadoEn = new Date().toISOString();
+    const c = b.corrigiendo;
     const reporte: ReporteTienda = {
       id: b.id,
       tiendaId: b.tiendaId,
@@ -805,7 +836,8 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       autorNombre: vendedor.nombre,
       creadoEn: b.creadoEn,
       enviadoEn,
-      semana: semanaISO(fechaHoyChile()),
+      // Una corrección mantiene la semana del envío original (para los objetivos).
+      semana: c?.semana ?? semanaISO(fechaHoyChile()),
       stock: b.bodegaRevisada ? b.stock : b.stock.map((l) => ({ ...l, bodega: null })),
       bodegaRevisada: b.bodegaRevisada,
       exhibicion: b.exhibicion,
@@ -813,13 +845,85 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       fotos: b.fotos.map((f) => ({ url: f.url, huella: f.huella, tomadaEn: f.tomadaEn, ...(f.repetida ? { repetida: true } : {}) })),
       observaciones: b.observaciones.trim(),
       estado: 'enviado',
-      version: 1,
+      version: c ? c.version + 1 : 1,
+      // Las reglas exigen que una corrección no toque las revisiones.
+      ...(c?.revision ? { revision: c.revision } : {}),
+      ...(c?.historial ? { historial: c.historial } : {}),
     };
     const { id, ...datos } = reporte;
     set({ reportesTienda: [reporte, ...get().reportesTienda.filter((r) => r.id !== id)], borradorReporte: null });
     guardarBorradorReporte(vendedor.id, null);
     escribirConCola('reportesTienda', id, 'set', datos);
     return reporte;
+  },
+
+  corregirReporte: (reporte) => {
+    const actual = get().borradorReporte;
+    if (actual && actual.id !== reporte.id) return false;
+    const borradorReporte: BorradorReporte = {
+      id: reporte.id,
+      tiendaId: reporte.tiendaId,
+      creadoEn: reporte.creadoEn,
+      stock: reporte.stock,
+      bodegaRevisada: reporte.bodegaRevisada,
+      exhibicion: reporte.exhibicion,
+      fotos: reporte.fotos,
+      observaciones: reporte.observaciones,
+      corrigiendo: {
+        version: reporte.version,
+        semana: reporte.semana,
+        ...(reporte.revision ? { revision: reporte.revision } : {}),
+        ...(reporte.historial ? { historial: reporte.historial } : {}),
+      },
+    };
+    set({ borradorReporte });
+    guardarBorradorReporte(get().vendedor.id, borradorReporte);
+    return true;
+  },
+
+  cargarReportesAdmin: async () => {
+    set({ cargandoReportesAdmin: true });
+    try {
+      const snap = await getDocs(query(reportesCol, orderBy('enviadoEn', 'desc'), limit(500)));
+      set({ reportesAdmin: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ReporteTienda) });
+    } finally {
+      set({ cargandoReportesAdmin: false });
+    }
+  },
+
+  revisarReporte: (reporte, estado, motivo) => {
+    const { vendedor } = get();
+    const revision: RevisionReporte = {
+      estado,
+      motivo: motivo.trim(),
+      porId: vendedor.id,
+      porNombre: vendedor.nombre,
+      en: new Date().toISOString(),
+      version: reporte.version,
+    };
+    const cambios = { estado, revision, historial: [...(reporte.historial ?? []), revision] };
+    const aplicar = (lista: ReporteTienda[]) => lista.map((r) => (r.id === reporte.id ? { ...r, ...cambios } : r));
+    set({
+      reportesAdmin: aplicar(get().reportesAdmin),
+      reportesPorRevisar: get().reportesPorRevisar.filter((r) => r.id !== reporte.id),
+    });
+    escribirConCola('reportesTienda', reporte.id, 'update', cambios);
+
+    // Aprobado: pasa a ser lo precargado en "Productos en tienda" de los
+    // vendedores, si es más nuevo que lo que había (E3, decisión 2026-12-07).
+    const tienda = get().tiendas.find((t) => t.id === reporte.tiendaId);
+    if (estado === 'aprobado' && tienda && (!tienda.ultimoInventario || tienda.ultimoInventario.fecha < reporte.enviadoEn)) {
+      get().actualizarTienda(tienda.id, {
+        ultimoInventario: {
+          ...presenciaDeStock(reporte.stock, reporte.bodegaRevisada),
+          fecha: reporte.enviadoEn,
+          reporteId: reporte.id,
+          vendedorId: reporte.autorId,
+        },
+      });
+    }
+    const accion = estado === 'aprobado' ? 'aprobar_reporte' : estado === 'rechazado' ? 'rechazar_reporte' : 'pedir_correccion';
+    registrarAuditoria(vendedor.id, accion, reporte.autorId, `${tienda?.nombre ?? reporte.tiendaId} · reporte ${reporte.id} v${reporte.version}${motivo.trim() ? ` · ${motivo.trim()}` : ''}`);
   },
 }));
 

@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
+import { create } from 'zustand';
+import { avisar } from './avisos';
 import { db } from './firebase';
 import { JefeTienda, JornadaVendedor, PreguntaMantencion, Producto, RolVendedor, Tienda, Visita } from '../types';
 
@@ -95,6 +97,31 @@ async function quitarDeCola(id: string) {
   await escribirCola(cola.filter((op) => op.id !== id));
 }
 
+/**
+ * Escrituras que siguen en la cola, para mostrarlas en pantalla (2026-12-07).
+ * `error` = Firebase la rechazó por algo que no es falta de señal (permisos,
+ * datos inválidos): reintentar no la va a arreglar sola. Antes esos rechazos
+ * quedaban en silencio y la persona creía que había enviado (pasó con el
+ * primer reporte de tienda de prueba).
+ */
+export const useColaPendiente = create<{
+  pendientes: { coleccion: string; docId: string; datos: object; error?: string }[];
+}>(() => ({
+  pendientes: [],
+}));
+
+/** Códigos de Firestore que significan "no hay conexión" (se reintenta solo). */
+const ERRORES_DE_RED = ['unavailable', 'deadline-exceeded', 'cancelled', 'resource-exhausted', 'aborted', 'internal'];
+
+const errores = new Map<string, string>();
+
+async function publicarPendientes() {
+  const cola = await leerCola();
+  useColaPendiente.setState({
+    pendientes: cola.map((op) => ({ coleccion: op.coleccion, docId: op.docId, datos: op.datos, error: errores.get(op.id) })),
+  });
+}
+
 async function intentar(operacion: OperacionPendiente) {
   try {
     const ref = doc(db, operacion.coleccion, operacion.docId);
@@ -103,12 +130,27 @@ async function intentar(operacion: OperacionPendiente) {
     } else {
       await updateDoc(ref, operacion.datos);
     }
+    errores.delete(operacion.id);
     await quitarDeCola(operacion.id);
   } catch (err) {
     // Sin señal (u otro error transitorio): queda en la cola, se reintenta
-    // en la próxima llamada a reintentarPendientes().
+    // en la próxima llamada a reintentarPendientes(). Si es otro tipo de
+    // rechazo, igual queda (para no perder el dato) pero se avisa.
     console.error(`Escritura pendiente (${operacion.coleccion}/${operacion.docId}) — queda en cola`, err);
+    const codigo = (err as { code?: string })?.code ?? '';
+    if (!ERRORES_DE_RED.includes(codigo) && navigatorEnLinea()) {
+      const texto = `${codigo || 'error'}: ${(err as Error)?.message ?? ''}`.slice(0, 300);
+      errores.set(operacion.id, texto);
+      avisar('No se pudo guardar en el servidor. Avisa a un supervisor.', 'error');
+    }
+  } finally {
+    await publicarPendientes();
   }
+}
+
+/** En web, si el navegador dice que no hay red, cualquier error se trata como falta de señal. */
+function navigatorEnLinea() {
+  return typeof navigator === 'undefined' || navigator.onLine !== false;
 }
 
 /**
@@ -136,4 +178,13 @@ export async function reintentarPendientes() {
   for (const operacion of cola) {
     await intentar(operacion);
   }
+  await publicarPendientes();
+}
+
+// En web, reintenta apenas el navegador vuelve a tener red (antes solo al
+// abrir la app: un reporte enviado sin señal esperaba hasta la próxima vez).
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('online', () => {
+    reintentarPendientes();
+  });
 }

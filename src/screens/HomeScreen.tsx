@@ -11,7 +11,7 @@ import { RootStackParamList } from '../navigation/types';
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 export default function HomeScreen({ navigation }: Props) {
-  const { vendedor, jornada, tiendas, visitas, iniciarJornada, solicitudesAcceso } = useTerrenoStore();
+  const { vendedor, jornada, tiendas, visitas, iniciarJornada, solicitudesAcceso, reportesPorRevisar } = useTerrenoStore();
   const solicitudesPendientes = solicitudesAcceso.filter((s) => s.estado === 'pendiente').length;
 
   const fecha = new Date().toLocaleDateString('es-CL', {
@@ -28,6 +28,13 @@ export default function HomeScreen({ navigation }: Props) {
         <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminVendedores')}>
           <Text style={styles.pieSolicitudes}>
             {solicitudesPendientes === 1 ? '1 solicitud de acceso' : `${solicitudesPendientes} solicitudes de acceso`} por revisar
+          </Text>
+        </Pressable>
+      )}
+      {vendedor.rol === 'supervisor' && reportesPorRevisar.length > 0 && (
+        <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminReportes')}>
+          <Text style={styles.pieSolicitudes}>
+            {reportesPorRevisar.length === 1 ? '1 reporte de tienda' : `${reportesPorRevisar.length} reportes de tiendas`} por revisar
           </Text>
         </Pressable>
       )}

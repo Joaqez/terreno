@@ -12,7 +12,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AdminTiendas'>;
 type Filtro = 'todas' | 'santiago' | 'region';
 
 export default function AdminTiendasScreen({ navigation }: Props) {
-  const { tiendas, vendedoresDisponibles, cargarVendedores, solicitudesAcceso } = useTerrenoStore();
+  const { tiendas, vendedoresDisponibles, cargarVendedores, solicitudesAcceso, reportesPorRevisar } = useTerrenoStore();
   const solicitudesPendientes = solicitudesAcceso.filter((s) => s.estado === 'pendiente').length;
   const [busqueda, setBusqueda] = useState('');
   const [filtro, setFiltro] = useState<Filtro>('todas');
@@ -57,6 +57,10 @@ export default function AdminTiendasScreen({ navigation }: Props) {
 
       <View style={{ marginBottom: spacing.md, flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg, rowGap: spacing.sm }}>
         <TextLink title="Ver visitas →" onPress={() => navigation.navigate('AdminVisitas')} />
+        <TextLink
+          title={reportesPorRevisar.length ? `Reportes de tiendas (${reportesPorRevisar.length} por revisar) →` : 'Reportes de tiendas →'}
+          onPress={() => navigation.navigate('AdminReportes')}
+        />
         <TextLink title="Jefes de tienda →" onPress={() => navigation.navigate('AdminJefes')} />
         <TextLink
           title={solicitudesPendientes > 0 ? `Ver vendedores (${solicitudesPendientes} solicitudes) →` : 'Ver vendedores →'}

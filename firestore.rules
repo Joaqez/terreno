@@ -151,13 +151,22 @@ service cloud.firestore {
           'tiendaId', 'autorId', 'autorNombre', 'creadoEn', 'enviadoEn', 'semana', 'stock',
           'bodegaRevisada', 'exhibicion', 'fotos', 'observaciones', 'estado', 'version'
         ]);
-      allow update: if esExterno()
-        && resource.data.autorId == request.auth.uid
-        && resource.data.estado == 'enviado'
-        && request.resource.data.estado == 'enviado'
-        && request.resource.data.tiendaId == resource.data.tiendaId
-        && request.resource.data.autorId == resource.data.autorId
-        && request.resource.data.version == resource.data.version;
+      // Revisar (aprobar, rechazar, pedir corrección) solo lo hace un
+      // supervisor (E3, decisión 2026-12-07). El autor solo puede: reescribir
+      // igual mientras siga "enviado" (reintento), o reenviar una corrección
+      // (de "requiere_correccion" a "enviado", versión + 1). En ambos casos
+      // sin tocar tienda, autor ni las revisiones.
+      allow update: if esSupervisor()
+        || (esExterno()
+          && resource.data.autorId == request.auth.uid
+          && request.resource.data.estado == 'enviado'
+          && request.resource.data.tiendaId == resource.data.tiendaId
+          && request.resource.data.autorId == resource.data.autorId
+          && request.resource.data.get('revision', null) == resource.data.get('revision', null)
+          && request.resource.data.get('historial', []) == resource.data.get('historial', [])
+          && ((resource.data.estado == 'enviado' && request.resource.data.version == resource.data.version)
+            || (resource.data.estado == 'requiere_correccion'
+              && request.resource.data.version == resource.data.version + 1)));
       allow delete: if esSupervisor();
     }
 

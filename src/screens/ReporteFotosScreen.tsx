@@ -43,7 +43,11 @@ export default function ReporteFotosScreen({ navigation }: Props) {
         return;
       }
       const repetida =
-        !!huella && useTerrenoStore.getState().reportesTienda.some((r) => r.fotos.some((f) => f.huella === huella));
+        !!huella &&
+        useTerrenoStore
+          .getState()
+          // El mismo reporte no cuenta (al corregir, sus fotos ya están en él).
+          .reportesTienda.some((r) => r.id !== actual.id && r.fotos.some((f) => f.huella === huella));
       const url = await subirFoto(uri, `reportes/${vendedor.id}/${actual.id}/${Date.now()}.jpg`);
       const despues = useTerrenoStore.getState().borradorReporte;
       if (!despues) return;

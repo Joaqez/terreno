@@ -5,6 +5,7 @@ import { Screen, Subtitle, TextLink, Title } from '../components/ui';
 import InventarioResumen from '../components/InventarioResumen';
 import JefeTiendaModal from '../components/JefeTiendaModal';
 import VisitaFila, { formatearFecha, formatearHora } from '../components/VisitaFila';
+import { FilaReporte } from './AdminReportesScreen';
 import { JefeTienda } from '../types';
 import { colors, radius, spacing } from '../theme';
 import { avisar } from '../lib/avisos';
@@ -23,6 +24,8 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
     visitasAdmin,
     cargarVisitasAdmin,
     jefesTienda,
+    reportesAdmin,
+    cargarReportesAdmin,
   } = useTerrenoStore();
   const tienda = tiendas.find((t) => t.id === tiendaId);
   const [mostrarSelector, setMostrarSelector] = React.useState(false);
@@ -52,7 +55,8 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
   useEffect(() => {
     cargarVendedores();
     cargarVisitasAdmin();
-  }, [cargarVendedores, cargarVisitasAdmin]);
+    cargarReportesAdmin();
+  }, [cargarVendedores, cargarVisitasAdmin, cargarReportesAdmin]);
 
   if (!tienda) {
     return (
@@ -64,6 +68,7 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
 
   const asignado = vendedoresDisponibles.find((v) => v.id === tienda.vendedorAsignadoId);
   const personasTienda = vendedoresDisponibles.filter((v) => v.rol === 'externo' && v.tiendaId === tienda.id);
+  const reportesDeTienda = reportesAdmin.filter((r) => r.tiendaId === tienda.id);
 
   return (
     <Screen>
@@ -176,18 +181,40 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
 
         <Text style={styles.etiqueta}>Último inventario conocido</Text>
         {tienda.ultimoInventario ? (
+          // Viene de una visita o, desde E3, de un reporte de tienda aprobado.
           <Pressable
-            onPress={() => navigation.navigate('AdminVisitaDetalle', { visitaId: tienda.ultimoInventario!.visitaId })}
+            onPress={() => {
+              const u = tienda.ultimoInventario!;
+              if (u.reporteId) navigation.navigate('AdminReporteDetalle', { reporteId: u.reporteId });
+              else if (u.visitaId) navigation.navigate('AdminVisitaDetalle', { visitaId: u.visitaId });
+            }}
           >
             <InventarioResumen
               inventario={tienda.ultimoInventario}
-              pie={`Visita del ${formatearFecha(tienda.ultimoInventario.fecha)} a las ${formatearHora(
+              pie={`${tienda.ultimoInventario.reporteId ? 'Reporte de la tienda' : 'Visita'} del ${formatearFecha(
                 tienda.ultimoInventario.fecha
-              )} por ${nombreVendedor(tienda.ultimoInventario.vendedorId)} · tocar para ver la visita`}
+              )} a las ${formatearHora(tienda.ultimoInventario.fecha)} por ${nombreVendedor(
+                tienda.ultimoInventario.vendedorId
+              )} · tocar para ver ${tienda.ultimoInventario.reporteId ? 'el reporte' : 'la visita'}`}
             />
           </Pressable>
         ) : (
           <Text style={styles.infoValor}>Todavía no se registra qué productos hay en esta tienda.</Text>
+        )}
+
+        {/* Reportes de las personas de la tienda (E3). */}
+        <Text style={styles.etiqueta}>Reportes de la tienda ({reportesDeTienda.length})</Text>
+        {reportesDeTienda.length === 0 ? (
+          <Text style={styles.infoValor}>Nadie de la tienda ha enviado reportes.</Text>
+        ) : (
+          reportesDeTienda.slice(0, 10).map((r) => (
+            <FilaReporte
+              key={r.id}
+              reporte={r}
+              tienda={formatearFecha(r.enviadoEn)}
+              onPress={() => navigation.navigate('AdminReporteDetalle', { reporteId: r.id })}
+            />
+          ))
         )}
 
         {tienda.notas ? (
