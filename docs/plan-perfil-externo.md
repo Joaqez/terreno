@@ -167,7 +167,7 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Persona de tienda: aviso en el inicio si tiene reportes para corregir; en el historial ve el motivo y "Corregir reporte", que reabre el mismo reporte (mismo id, versión + 1, misma semana para E4, revisiones intactas).
 - `revision` + `historial` en el reporte; cada decisión queda también en `auditoria`.
 - Reglas: 131 pruebas (8 nuevas). Solo un supervisor revisa; el autor solo reenvía una corrección sin tocar el historial.
-- **Encontrado al probar E2:** el primer reporte de prueba (Alejandro, 11:03) subió la foto pero el reporte nunca llegó al servidor, y la app no avisó. Las reglas no eran (se probó en vivo creando y borrando un reporte como Alejandro). Arreglo: la cola ahora avisa los rechazos que no son de red, reintenta al volver la señal, y el historial muestra "Sin enviar todavía" con el error. Causa exacta aún sin confirmar (posible: ventana de incógnito cerrada antes de enviar).
+- **Mejora de la cola (2026-12-07):** al revisar la prueba de E2 se vio que, si el servidor rechazaba un envío por algo que no fuera falta de señal, la cola no avisaba nada, y que solo reintentaba al abrir la app. Ahora avisa esos rechazos, reintenta al volver la señal, y el historial muestra "Sin enviar todavía" con el error. (Esa prueba no tuvo falla: el usuario llegó al último paso pero no envió; se verificó además en vivo que Alejandro puede crear reportes.)
 - Pendiente para después: que el vendedor asignado vea los reportes de sus tiendas (por ahora solo el panel).
 
 ### E4 — Objetivos y reconocimiento (M) · necesita D5, D9
