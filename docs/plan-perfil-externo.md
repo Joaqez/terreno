@@ -176,11 +176,11 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Tarjeta "Mi objetivo", historial de ciclos, insignia y certificado al completar.
 - Pruebas automáticas del cálculo (sin Firebase): 3 aprobados en una semana → cuentan 2; 8 en 4 semanas → ciclo cerrado; rechazado → no suma; corrección → no duplica; cambio de semana a las 00:00 de Chile.
 
-**Estado (2026-12-07): construida, en el canal dev; reglas sin publicar.** D5 = **por tienda** (suman los reportes aprobados de todas las personas de la tienda). D9 = insignia en la app (certificado PDF quedó para después).
+**Estado (2026-12-07): construida, en el canal dev; reglas publicadas (ver ids abajo). App de producción sin E4 todavía.** D5 = **por tienda** (suman los reportes aprobados de todas las personas de la tienda). D9 = insignia en la app (certificado PDF quedó para después).
 - Cálculo en `src/lib/objetivos.ts` (`calcularAvance`), puro y determinista: aprobados ordenados por `semana` del envío original y `creadoEn` (no depende del orden de aprobación); máximo N por semana; separación mínima opcional; "desde" opcional; cada N contados cierra un ciclo. No se guarda ningún contador: se recalcula igual en el celular y en el panel. Lo protegido en el servidor es que solo un supervisor aprueba.
 - Configuración en `objetivos/actual` (`AdminObjetivosScreen`: requeridos, máximo por semana, días mínimos, desde, texto del reconocimiento). Sin documento valen 8 / 2 / 0 / todos / "Tienda al día". Por ahora una sola configuración para todas las tiendas.
 - `TarjetaObjetivo` (X de 8, barra, %, esta semana X de 2, faltan, pendientes de aprobación, felicitación 7 días después de cerrar un ciclo) en el inicio de la tienda, en `MisObjetivosScreen` (reglas explicadas y ciclos completados) y en la ficha de tienda del panel. `AdminObjetivosScreen` lista el avance de cada tienda con personas con cuenta.
-- Pruebas: `npm run probar:objetivos` (23 casos, incluye semana a medianoche de Chile y cambio de año) y reglas (137).
+- Pruebas: `npm run probar:objetivos` (23 casos, incluye semana a medianoche de Chile y cambio de año) y reglas (137). Reglas publicadas: Firestore `9ecc4315-67f6-4e53-a86c-0676f2d4ba93`, Storage `28d6316f-fcc4-4ad5-8947-d21b68541f33` (las de E3 eran `6c039eac-…` / `f59b64b5-…`).
 - No implementado de lo que decía el plan: capacitaciones obligatorias (llega con E6), tiendas/usuarios participantes y fechas de término por objetivo (hoy una configuración para todas).
 
 ### E5 — Incidencias (M)
