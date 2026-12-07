@@ -206,7 +206,7 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Exportar a Excel lo filtrado, sin datos personales innecesarios.
 - Si el volumen crece, paginar.
 
-**Estado (2026-12-07): primera parte construida, en el canal dev (no necesita reglas nuevas).**
+**Estado: ✅ primera parte en producción (2026-12-07; no necesitó reglas nuevas).**
 - `AdminGestionScreen` ("Gestión de tiendas", primer link de Administración). Participan las tiendas con al menos una persona de tienda activa. Filtros: cadena, período (7 / 30 / 90 días), vendedor asignado, con o sin tiendas `-prueba`.
 - Indicadores: tiendas y personas, cumplimiento semanal (tiendas con reporte aprobado esta semana), reportes del período (aprobados / por revisar / rechazados), incidencias sin resolver (urgentes, resueltas del período), ciclos completados, productos en quiebre.
 - Semáforo por tienda (verde ≤ 7 días desde el último reporte, amarillo 8–14, rojo más o nunca) con avance del objetivo e incidencias; quiebres por producto (del último reporte aprobado de cada tienda: quiebre y reponer de bodega); cumplimiento por cadena y por vendedor.
