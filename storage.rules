@@ -1,13 +1,25 @@
-// Copiar y pegar en la consola de Firebase: Storage → Reglas.
+// Reglas de Storage — E0 de docs/plan-perfil-externo.md (2026-12-07).
+// Se despliegan con `npm run deploy:reglas`, igual que firestore.rules.
 //
-// Mismo criterio que firestore.rules: exige sesión iniciada (Firebase Auth)
-// para leer o escribir cualquier archivo. Todavía no distingue "dueño del
-// archivo" — ver la misma nota en firestore.rules.
+// Las fotos de visitas van en jornadas/<uid>_<fecha>/visitas/... (ver
+// FotoAntesScreen/FotoDespuesScreen). Cada vendedor solo sube y lee en sus
+// propias jornadas. El panel no pasa por estas reglas: muestra las fotos con
+// la URL de descarga que quedó guardada en la visita.
+//
+// Solo imágenes, máximo 20 MB (en web se comprimen a ~0,5 MB; si la
+// compresión falla se sube la original del celular, que puede pesar ~9 MB).
+// Nadie borra fotos desde la app. Lo demás queda prohibido.
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if request.auth != null;
+    match /jornadas/{jornadaId}/{resto=**} {
+      function esSuJornada() {
+        return request.auth != null && jornadaId.matches(request.auth.uid + '_.*');
+      }
+      allow read: if esSuJornada();
+      allow create, update: if esSuJornada()
+        && request.resource.size < 20 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
     }
   }
 }

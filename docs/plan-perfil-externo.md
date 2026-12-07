@@ -1,0 +1,214 @@
+# Plan: perfil externo (jefe de tienda / vendedor de punto de venta)
+
+Armado el 2026-12-07 a partir del brief "Nuevo perfil de jefe de tienda" (Brand On) y de la revisión del repo. Es el plan completo, incluidas las partes que primero quedaron "para después". Nada de esto está implementado todavía.
+
+Cada etapa se prueba en el canal dev (https://terreno-62d96--dev-vdsp22pw.web.app) y se sube a producción solo con aprobación. Lo que se vaya decidiendo pasa a CLAUDE.md (reglas de negocio) y se marca acá como hecho.
+
+---
+
+## 1. Decisiones pendientes
+
+Cada etapa dice cuáles necesita. Mientras no estén respondidas, el plan usa el **supuesto** de la tercera columna.
+
+| # | Pregunta | Supuesto mientras tanto | Bloquea |
+|---|---|---|---|
+| D1 | ¿El externo cuenta **unidades** o solo marca **presencia** como los vendedores? | Unidades (exhibición y bodega por SKU; vacío = "no informado", distinto de 0). Los vendedores siguen con presencia. | E2 |
+| D2 | ¿Quién aprueba reportes? | Supervisores **y** el vendedor asignado a esa tienda. | E3 |
+| D3 | ¿Cómo entran? ¿Una cuenta por persona con correo, o una por tienda? | Una por persona, con correo y contraseña. | E1 |
+| D4 | ¿El reporte externo actualiza lo precargado en "Productos en tienda" del vendedor? | Sí, al **aprobarse**: unidades > 0 = presente. No cuenta como visita ni gestión del día. | E3 |
+| D5 | ¿El objetivo (8 reportes) es **por persona** o **por tienda**? El brief dice "máx. 2 por tienda por semana" y también "tienda con varios usuarios sin duplicar". | Por tienda: los reportes de cualquier usuario de esa tienda suman al mismo objetivo, con máximo 2 por semana. | E4 |
+| D6 | ¿Con qué tiendas parte el piloto? | 2 o 3 tiendas reales de una cadena, más las tiendas `-prueba`. | E1 |
+| D7 | ¿Quién crea las capacitaciones y quién aprueba el contenido regulado? | Un supervisor crea; otro supervisor (o quien se defina) aprueba antes de publicar. | E6 |
+| D8 | ¿Qué notificaciones van por correo y cuáles se quedan dentro de la app? ¿Push? | Dentro de la app para todo. Correo solo para "reporte por revisar" e "incidencia urgente". | E8 |
+| D9 | ¿Qué reconocimiento no material se usa (insignia, certificado)? | Insignia en la app + certificado PDF descargable. | E4 |
+| D10 | Fuera del código: revisión legal de recompensas e incentivos, y autorización de las cadenas. | Recompensas materiales **no** se construyen. | E11 |
+
+---
+
+## 2. Arquitectura
+
+### 2.1 Principios
+- **Misma app, mismo Firebase.** No hay proyecto nuevo, base nueva ni login nuevo. El rol decide qué ve cada uno al iniciar sesión.
+- **La seguridad está en las reglas de Firestore y Storage**, no en esconder pantallas. Un externo que manipule la URL o llame a Firestore directo no debe poder leer otra tienda.
+- **Los vendedores no se tocan.** Cada etapa termina con la prueba de regresión del flujo de visita (ver §6).
+- **Lo nuevo va en colecciones aparte**, sin migrar datos existentes. Así cada etapa se puede revertir sin tocar visitas ni tiendas.
+- **Las cifras derivadas se calculan, no se guardan como contador.** El avance de objetivos se recalcula desde los reportes aprobados, y por eso no puede contar dos veces, ni ante reintentos ni ante envíos simultáneos.
+
+### 2.2 Roles
+Se usa la colección `vendedores` que ya existe (no se duplican usuarios). Campos nuevos:
+- `rol`: `'vendedor' | 'supervisor' | 'externo'`
+- `tiendaId` (solo externos), `jefeTiendaId?` (enlace con `jefesTienda` si esa persona ya está registrada)
+- `activo: boolean` (desactivar sin borrar), `creadoPorId`, `creadoEn`
+
+### 2.3 Colecciones nuevas
+
+| Colección | Qué guarda | Notas |
+|---|---|---|
+| `reportesTienda` | Un reporte: tienda, cadena, autor, fecha, `stock[]` (`{productoId, sku, nombre, exhibicion: number \| null, bodega: number \| null}`), `exhibicion[]` (respuestas), `fotos[]` (`{url, hash, tomadaEn}`), observaciones, `estado`, `semana` (ISO, hora Chile), `revision`, `historial[]` | El id lo genera el celular: un reintento sin señal no crea duplicados. Una corrección edita el mismo documento (`version` +1). El borrador vive solo en el celular. |
+| `preguntasExhibicion` | Preguntas del estado del exhibidor para externos (iluminación, limpieza, daño, material...) | Mismo patrón que `preguntasMantencion`, editable desde el panel. Un "No" pide comentario y puede pedir foto. |
+| `incidencias` (+ subcolección `comentarios`) | Ticket: número, tienda, autor, categoría, descripción, prioridad, fotos, `asignadoAId`, estado, fechas | El número correlativo se asigna con una transacción sobre un contador. |
+| `capacitaciones` | Título, descripción, archivos (PDF, video, imagen en Storage), segmentación (cadenas, tiendas, marcas, roles), estado (`borrador → en_revision → publicada / despublicada`), quién aprobó, cuestionario opcional | |
+| `intentosCuestionario` | Usuario, capacitación, respuestas, puntaje, aprobado, fecha | Ver §2.5 sobre corrección en servidor. |
+| `objetivos` | Configuración: reportes requeridos (8), máximo por semana (2), separación mínima, vigencia, capacitaciones obligatorias, tiendas participantes, reconocimiento | Versionada: un cambio de reglas no reescribe ciclos cerrados. |
+| `notificaciones` | Para quién, tipo, texto, enlace, leída | Dentro de la app desde E3. Correo y push en E8. |
+| `auditoria` | Altas, desactivaciones, reasignaciones, aprobaciones, rechazos, correcciones | Solo se puede crear, nunca editar ni borrar (lo exigen las reglas). |
+
+Cambios menores en lo existente, todos opcionales y sin romper nada:
+- `Tienda`: `region`, `activa`.
+- `Producto`: `imagenUrl?` (foto del producto en el reporte) y `stockMinimo?` (alerta de inventario bajo). El EAN es el SKU, que ya es el id.
+
+### 2.4 Carga de datos por rol
+Hoy `inicializar()` en `store.ts` escucha **todas** las tiendas, jefes y preguntas. Con reglas por tienda, esa consulta le falla a un externo, porque Firestore no filtra: rechaza. Por eso:
+- **Vendedor y supervisor:** sin cambios.
+- **Externo:** camino propio. Lee solo su `tiendas/{tiendaId}`, el catálogo filtrado con `productosParaTienda()`, sus reportes e incidencias (con `where('tiendaId', '==', …)`) y las capacitaciones que le corresponden.
+- **Se elimina la creación automática** del perfil `vendedor` al primer login. Una cuenta sin perfil creado por un supervisor ve "Tu cuenta no está habilitada".
+
+### 2.5 ¿Hace falta servidor (Cloud Functions)?
+Casi todo se resuelve con reglas y sin servidor, incluida la creación de cuentas: el panel crea el usuario con una instancia secundaria de Firebase y le manda el correo para elegir contraseña. El servidor sí hace falta para:
+- **Correo y push** (E8), y el reporte de visitas por correo que está pendiente desde el 16/11.
+- **Corregir cuestionarios sin exponer las respuestas.** Si las respuestas correctas viajan al celular, alguien con conocimientos las puede ver. Para el MVP se acepta (bajo riesgo); con certificados de por medio, se corrige en servidor (E8).
+- **Bsale** (E9) e **IA en fotos** (E10).
+
+Requiere la facturación de Google Cloud al día; el 23/11 estuvo bloqueada (ver CLAUDE.md, "Fotos y facturación").
+
+### 2.6 Matriz de permisos (resumen)
+
+| Dato | Externo | Vendedor | Supervisor |
+|---|---|---|---|
+| Su tienda | Leer | Leer todas | Leer y editar todas |
+| Otras tiendas | ✗ | Leer | Leer y editar |
+| Catálogo | Solo el de su cadena | Todo | Todo y editar |
+| Visitas de vendedores | ✗ | Las suyas | Todas |
+| Reportes externos | Crear y leer los de su tienda; editar solo si piden corrección | Leer los de sus tiendas; aprobar si D2 = sí | Todo |
+| Incidencias | Crear, leer y comentar las de su tienda | Las de sus tiendas | Todas |
+| Jefes de tienda | ✗ (o solo su ficha) | Como hoy | Como hoy |
+| Usuarios y roles | Solo su perfil, sin poder cambiar `rol`, `tiendaId` ni `activo` | Solo su perfil, sin poder cambiar `rol` | Todos |
+| Capacitaciones | Las publicadas que le corresponden | Leer | Crear, aprobar, publicar |
+| Auditoría | ✗ | ✗ | Leer |
+
+### 2.7 Pantallas nuevas
+
+**Externo** (rutas `/tienda/...`):
+- **Inicio.** Muestra nombre, tienda, logo de la cadena, tarjeta "Mi objetivo" (aprobados X de 8, esta semana X de 2), reportes pendientes, capacitaciones pendientes, incidencias abiertas y notificaciones. Tiene accesos a Hacer reporte, Capacitaciones, Manuales, Reportar problema, Mis objetivos, Historial y Contactar a mi ejecutivo (Llamar o WhatsApp al vendedor asignado, reutilizando `contacto.ts`).
+- **Reporte**, en pasos con la misma barra de progreso de la visita: Stock → Exhibidor → Fotos → Observaciones → Revisar y enviar.
+- **Mis reportes** (estado y motivo de rechazo o corrección), **Incidencias** (lista, nueva, detalle con comentarios), **Biblioteca / Capacitaciones**, **Cuestionario**.
+
+**Vendedor:**
+- "Mis tiendas" con los reportes e incidencias de su cartera y aprobación si D2 = sí.
+- Aviso en Inicio cuando hay algo por revisar.
+
+**Supervisor (panel):**
+- Usuarios externos: crear, invitar, desactivar, reasignar.
+- Reportes por revisar, Incidencias, Capacitaciones y su editor, Objetivos (configuración).
+- Gestión de tiendas: indicadores, mapa y exportar.
+- La ficha de tienda que ya existe suma pestañas de reportes, incidencias, usuarios externos y evolución del stock.
+
+---
+
+## 3. Etapas
+
+Tamaño relativo: S = pequeña, M = mediana, L = grande.
+
+### E0 — Seguridad (L) · requisito para todo lo demás
+- Reglas de Firestore por rol, según la matriz §2.6. Nadie puede cambiarse su propio `rol`. Las tiendas creadas con "Nueva visita" siguen funcionando.
+- Reglas de Storage por ruta: fotos de visitas para internos; fotos de reportes para la tienda dueña e internos.
+- Eliminar la creación automática de perfil en `inicializar()`. Antes, verificar que todas las cuentas actuales tengan su documento en `vendedores`.
+- Apagar el registro público en Firebase Auth (consola). Antes, confirmar que hoy está prendido.
+- Las reglas quedan versionadas en el repo y se despliegan con `firebase-tools` usando la cuenta de servicio (hoy se pegan a mano en la consola).
+- **Listo cuando** una cuenta externa de prueba no pueda leer `tiendas` completas, ni `visitas`, ni otra tienda, ni cambiarse el rol (probado con un script que intente cada cosa), y el flujo completo de Benjamín y Santi siga funcionando en dev.
+- **Reversión:** volver a desplegar las reglas anteriores (están en git).
+
+**Estado (2026-12-07):**
+- Hecho, sin desplegar: `firestore.rules`, `storage.rules` (compilan en Firebase), `scripts/probarReglas.js` con 75 casos, `npm run probar:reglas` / `deploy:reglas`, y la app ya no crea el perfil sola (pantalla "Tu cuenta no está habilitada"). La app nueva está en el canal dev.
+- Revisado: las 5 cuentas de Auth tienen perfil; no hay perfiles sin cuenta. Las fotos están todas bajo `jornadas/<uid>_<fecha>/`.
+- **Bloqueo:** la cuenta de servicio puede desplegar reglas, pero no probarlas (le falta `firebaserules.rulesets.test`). Hay que darle el rol "Firebase Rules Admin" en Google Cloud → IAM.
+- Reglas activas antes de E0, para revertir al instante: Firestore `045a52dd-30f5-4940-ac4b-0815e598625f`, Storage `bc373bf1-591c-4808-81b0-80ee35baf00c`.
+- **Registro con aprobación (agregado a E0 por pedido del usuario, 2026-12-07):** "Crear cuenta" en el inicio de sesión + `solicitudesAcceso` + aprobar/rechazar en el panel de vendedores + "¿Olvidaste tu contraseña?". Sin código de invitación; el aviso de solicitudes nuevas es solo dentro de la app (correo en E8). Reemplaza el "Crear vendedor desde el panel" que se había propuesto. En E1, aprobar a alguien de una tienda creará el perfil externo con su tienda.
+- **Registro público: se deja prendido, a propósito.** Hoy está prendido, pero las reglas ya dejan a una cuenta sin perfil sin acceso a nada. Apagarlo obligaría a crear las cuentas externas de E1 con un servidor (Cloud Functions), porque el panel ya no podría crearlas. Se revisa en E8. Riesgo que queda: una cuenta sin perfil podría subir imágenes a su propia carpeta de Storage (no ve nada ajeno); se cierra cuando se apague el registro.
+
+### E1 — Cuentas externas e inicio del externo (M) · necesita D3, D6
+- Panel: crear usuario externo (nombre, correo, tienda, enlace opcional a un jefe existente), mandarle el correo de invitación, desactivar, reactivar y reasignar tienda. Cada acción queda en `auditoria`.
+- Camino de carga del externo (§2.4) y su Inicio, todavía sin objetivos.
+- Datos de prueba: un externo de prueba en `copec-prueba`. Se filtran de los listados igual que hoy las tiendas `-prueba`.
+- **Listo cuando** el supervisor crea la cuenta, la persona elige su contraseña desde el correo, entra y ve solo su tienda.
+
+### E2 — Reporte de tienda (L) · necesita D1
+- Pasos: stock por SKU del catálogo de la cadena, agrupado por línea como hoy, con exhibición y bodega, total calculado, quiebre (0 en ambos) y "hay en bodega, falta en exhibición"; exhibidor con `preguntasExhibicion`; fotos (varias, comprimidas, con fecha, reemplazables); observaciones; resumen y enviar.
+- Borrador local y cola sin señal (reutiliza `offline.ts`). Envío idempotente (§2.3).
+- **Fotos repetidas:** huella de cada foto; si coincide con otra de la misma tienda, se avisa y queda marcada para quien revisa.
+- **Listo cuando** se completa un reporte en un celular de gama media en menos de 3 minutos, también con señal intermitente, sin duplicarse.
+
+### E3 — Revisión y vista del vendedor (M) · necesita D2, D4
+- Panel y vendedor asignado: listado "por revisar", detalle (fotos, stock, exhibidor), y botones Aprobar, Rechazar (motivo obligatorio) y Pedir corrección (motivo obligatorio). El externo corrige el mismo reporte.
+- Al aprobar se actualiza `ultimoInventario` (si D4 = sí).
+- Notificaciones dentro de la app: "reporte por revisar" para internos; "aprobado / rechazado / corregir" para el externo.
+- **Listo cuando** un rechazo no suma y una corrección no crea un reporte nuevo.
+
+### E4 — Objetivos y reconocimiento (M) · necesita D5, D9
+- Configuración en el panel (`objetivos`) sin valores fijos en el código.
+- Cálculo: reportes aprobados ordenados por fecha de envío, máximo N por semana lunes a domingo en hora de Chile y separación mínima; cada 8 contabilizados se cierra un ciclo y empieza otro. Los adicionales se envían igual, pero no suman.
+- Tarjeta "Mi objetivo", historial de ciclos, insignia y certificado al completar.
+- Pruebas automáticas del cálculo (sin Firebase): 3 aprobados en una semana → cuentan 2; 8 en 4 semanas → ciclo cerrado; rechazado → no suma; corrección → no duplica; cambio de semana a las 00:00 de Chile.
+
+### E5 — Incidencias (M)
+- El externo crea (categoría, descripción, prioridad, fotos) sin límite. Se asigna al vendedor de la tienda. Tiene estados abierto → asignado → en revisión → en proceso → resuelto → cerrado, y comentarios en ambos sentidos.
+- Panel con listado y filtros. Notificación dentro de la app en cada cambio.
+
+### E6 — Biblioteca y capacitaciones (L) · necesita D7
+- Editor en el panel: contenido (PDF, video, imagen, texto), segmentación, flujo de aprobación para contenido regulado y publicar/despublicar.
+- Cuestionarios: selección única y múltiple, verdadero/falso, con imagen; mínimo de aprobación, máximo de intentos, retroalimentación, obligatoriedad y vigencia. Historial por usuario.
+- Las capacitaciones obligatorias se conectan con los objetivos (E4).
+
+### E7 — Gestión de tiendas en el panel (M)
+- Indicadores en tarjetas: tiendas activas, externos activos, reportes recibidos, aprobados, pendientes y rechazados, cumplimiento semanal por cadena y por vendedor, quiebres por SKU, incidencias abiertas y resueltas, capacitaciones completadas, última actividad por tienda.
+- Filtros: cadena, región, comuna, tienda, vendedor, externo, marca, producto, fechas y estado.
+- Mapa con OpenStreetMap (gratis, sin clave) con semáforo por tienda. Galería de fotos de exhibición.
+- Evolución del stock declarado por tienda y comparación entre períodos.
+- Exportar a Excel lo filtrado, sin datos personales innecesarios.
+- Si el volumen crece, paginar.
+
+### E8 — Servidor y notificaciones (M) · necesita D8
+- Cloud Functions en `southamerica-west1`: correo (con un proveedor a definir), push web (en iPhone solo con la app agregada a pantalla de inicio), recordatorio semanal de reporte, "tienda sin actividad", corrección de cuestionarios en servidor.
+- Aprovecha para cerrar el pendiente 10 de CLAUDE.md (reporte de visitas por correo).
+- Evitar duplicados y permitir elegir la frecuencia.
+
+### E9 — Sell-in desde Bsale (M) · necesita las credenciales de la API
+- Una función lee periódicamente las ventas de Brand On por tienda y las guarda en una colección aparte. Se cruza con el stock declarado y los quiebres en la ficha de tienda e indicadores.
+- Nunca ajusta inventario ni genera pedidos.
+
+### E10 — IA en fotos (M) · cuando haya volumen
+- Al enviar un reporte, una función revisa las fotos: ¿se ve el exhibidor?, ¿se ve vacío o desordenado? El resultado es una sugerencia para quien revisa, no una aprobación automática.
+- Medir costo por foto antes de activarlo para todo.
+
+### E11 — Condicionadas (fuera del código hasta tener autorización)
+- **Sell-out:** solo si las cadenas comparten sus datos de venta. Se cargarían como E9.
+- **Recompensas materiales** (gift cards, productos): solo con revisión legal y autorización de cada cadena (D10). Nunca vapes como premio ni objetivos ligados a ventas. Si se aprueba: catálogo de recompensas, estados (bloqueado → disponible → solicitado → aprobado → en preparación → entregado / rechazado / vencido) y trazabilidad de cada entrega.
+
+---
+
+## 4. Orden y dependencias
+
+```
+E0 → E1 → E2 → E3 → E4
+              ├→ E5 (desde E1)
+              ├→ E6 (desde E1; se conecta con E4)
+              └→ E7 (cuando haya reportes reales)
+E8 (desde E3, para correo) → E9, E10
+```
+
+El **MVP** para el piloto es E0 a E4. E5 y E6 pueden ir en paralelo después de E1 si alguno es urgente.
+
+## 5. Datos de prueba
+- Todo lo de prueba usa el sufijo `-prueba` (tiendas, y externos asignados a ellas) y se excluye de listados e indicadores, como ya se hace en `AdminVisitasScreen`.
+- Nunca se crean datos ficticios en tiendas reales.
+
+## 6. Pruebas en cada etapa
+- **Regresión de vendedores** (en dev, con cuenta de vendedor y de supervisor): iniciar día, ruta, iniciar visita (bloqueo por distancia), foto antes, jefe, productos en tienda, pedido, checklist, foto después, finalizar, gestión rápida, región, cierre de día, y el panel completo.
+- **Seguridad:** script con una cuenta externa de prueba que intenta leer y escribir lo prohibido de la matriz §2.6; todo debe fallar.
+- **Cálculos:** pruebas automáticas de objetivos (E4) y de fechas de semana en hora de Chile.
+
+## 7. Riesgos
+- **E0 puede bloquearle la app a los vendedores** si una regla queda mal. Mitigación: probar en dev con sus cuentas antes de subir, desplegar fuera de horario de ruta y tener la reversión lista.
+- **Facturación de Google Cloud:** si vuelve a fallar, se caen Storage y, desde E8, las funciones.
+- **Correos de los jefes de tienda:** si muchos no tienen, D3 cambia el diseño de E1.
+- **Contenido regulado:** capacitaciones sobre características de los productos necesitan revisión antes de publicarse (D7).

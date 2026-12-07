@@ -11,7 +11,8 @@ import { RootStackParamList } from '../navigation/types';
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 export default function HomeScreen({ navigation }: Props) {
-  const { vendedor, jornada, tiendas, visitas, iniciarJornada } = useTerrenoStore();
+  const { vendedor, jornada, tiendas, visitas, iniciarJornada, solicitudesAcceso } = useTerrenoStore();
+  const solicitudesPendientes = solicitudesAcceso.filter((s) => s.estado === 'pendiente').length;
 
   const fecha = new Date().toLocaleDateString('es-CL', {
     weekday: 'long',
@@ -23,6 +24,13 @@ export default function HomeScreen({ navigation }: Props) {
   // y en gris para que no compita con las acciones del día.
   const pie = (
     <View style={styles.pie}>
+      {vendedor.rol === 'supervisor' && solicitudesPendientes > 0 && (
+        <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminVendedores')}>
+          <Text style={styles.pieSolicitudes}>
+            {solicitudesPendientes === 1 ? '1 solicitud de acceso' : `${solicitudesPendientes} solicitudes de acceso`} por revisar
+          </Text>
+        </Pressable>
+      )}
       {vendedor.rol === 'supervisor' && (
         <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminTiendas')}>
           <Text style={styles.pieAdmin}>Administración</Text>
@@ -145,6 +153,7 @@ const styles = StyleSheet.create({
   pie: { alignItems: 'center', marginTop: spacing.lg },
   pieBoton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg },
   pieAdmin: { color: colors.accent, fontWeight: '600', fontSize: 15 },
+  pieSolicitudes: { color: colors.danger, fontWeight: '700', fontSize: 15 },
   pieCerrar: { color: colors.inkSoft, fontWeight: '600', fontSize: 15 },
   version: { fontSize: 12.5, color: colors.inkFaint, textAlign: 'center', marginTop: spacing.xs },
 });

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Avisos from './src/components/Avisos';
+import CuentaPendiente from './src/components/CuentaPendiente';
 import RootNavigator from './src/navigation/RootNavigator';
 import { auth } from './src/lib/firebase';
 import { useTerrenoStore } from './src/lib/store';
@@ -15,6 +16,7 @@ const ANCHO_MAXIMO = 760;
 
 export default function App() {
   const cargandoInicial = useTerrenoStore((s) => s.cargandoInicial);
+  const cuentaNoHabilitada = useTerrenoStore((s) => s.cuentaNoHabilitada);
   const [autenticado, setAutenticado] = useState<boolean | null>(null); // null = verificando sesión
 
   useEffect(() => {
@@ -35,6 +37,18 @@ export default function App() {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
         <ActivityIndicator color={colors.accent} />
+      </View>
+    );
+  }
+
+  // Cuenta sin perfil en `vendedores` o desactivada (E0, 2026-12-07): ve su
+  // solicitud de acceso pendiente y nada más.
+  if (autenticado && cuentaNoHabilitada) {
+    return (
+      <View style={styles.fondo}>
+        <View style={styles.columna}>
+          <CuentaPendiente />
+        </View>
       </View>
     );
   }

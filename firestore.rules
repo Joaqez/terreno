@@ -1,17 +1,125 @@
-// Copiar y pegar en la consola de Firebase: Firestore Database → Reglas.
+// Reglas de Firestore — E0 de docs/plan-perfil-externo.md (2026-12-07).
 //
-// Exige sesión iniciada (Firebase Auth) para leer o escribir cualquier cosa.
-// Ya no hace falta la regla abierta de desarrollo ahora que existen cuentas
-// reales (ver CLAUDE.md, "Próximos pasos sugeridos", paso 2).
+// Se despliegan desde el repo (ya no se pegan en la consola):
+//   npm run deploy:reglas
+// Antes de desplegar, correr las pruebas contra la API de Firebase Rules
+// (ver scripts/probarReglas.js). Reversión: volver a desplegar la versión
+// anterior de este archivo desde git.
 //
-// Todavía no distingue "dueño del documento" (ej. que un vendedor no pueda
-// editar la jornada de otro) — eso queda pendiente para cuando haya más de
-// un vendedor probando la app a la vez.
+// Criterio:
+// - Solo entra quien tiene perfil en `vendedores` creado por un supervisor
+//   (o por un script con la cuenta de servicio), con `activo` distinto de
+//   false. Una cuenta de Firebase Auth sin perfil no lee ni escribe nada.
+// - Nadie puede crearse su propio perfil ni cambiarse el rol: `vendedores`
+//   solo lo escribe un supervisor.
+// - Vendedores y supervisores (internos) leen lo mismo que antes; las
+//   escrituras de cada vendedor quedan limitadas a lo suyo.
+// - Lo que no aparece aquí queda prohibido.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+
+    function autenticado() {
+      return request.auth != null;
+    }
+    function rutaPerfil() {
+      return /databases/$(database)/documents/vendedores/$(request.auth.uid);
+    }
+    function perfil() {
+      return get(rutaPerfil()).data;
+    }
+    function habilitado() {
+      return autenticado() && exists(rutaPerfil()) && perfil().get('activo', true) != false;
+    }
+    function esInterno() {
+      return habilitado() && perfil().rol in ['vendedor', 'supervisor'];
+    }
+    function esSupervisor() {
+      return habilitado() && perfil().rol == 'supervisor';
+    }
+    function soloCambia(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+    function esMio(campo) {
+      return request.resource.data[campo] == request.auth.uid;
+    }
+
+    // Perfiles: cada uno lee el suyo (también si no existe, para saber que
+    // la cuenta no está habilitada); el supervisor lee y escribe todos.
+    match /vendedores/{uid} {
+      allow read: if (autenticado() && request.auth.uid == uid) || esSupervisor();
+      allow write: if esSupervisor();
+    }
+
+    // Solicitudes de acceso ("Crear cuenta", 2026-12-07): doc id = uid. Cada
+    // cuenta crea solo la suya, como pendiente y con su propio correo; no la
+    // puede cambiar después. Aprobar (crea el perfil) o rechazar lo hace un
+    // supervisor.
+    match /solicitudesAcceso/{uid} {
+      allow read: if (autenticado() && request.auth.uid == uid) || esSupervisor();
+      allow create: if autenticado() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nombre', 'email', 'tipo', 'tiendaTexto', 'estado', 'creadaEn'])
+        && request.resource.data.estado == 'pendiente'
+        && request.resource.data.tipo in ['brandon', 'tienda']
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 1
+        && request.resource.data.nombre.size() <= 100
+        && request.resource.data.tiendaTexto is string
+        && request.resource.data.tiendaTexto.size() <= 200
+        && request.resource.data.email == request.auth.token.email;
+      allow update, delete: if esSupervisor();
+    }
+
+    // Tiendas: todos los internos las leen. Un vendedor solo puede crear las
+    // de "Nueva visita" y, en las demás, solo actualizar el último inventario
+    // (lo hace al finalizar una visita). El resto lo cambia un supervisor.
+    match /tiendas/{tiendaId} {
+      allow read: if esInterno();
+      allow create: if esSupervisor()
+        || (esInterno()
+            && request.resource.data.get('agregadaPorVendedor', false) == true
+            && request.resource.data.get('esMinima', true) == false);
+      allow update: if esSupervisor() || (esInterno() && soloCambia(['ultimoInventario']));
+      allow delete: if esSupervisor();
+    }
+
+    // Jornadas: id = <uid>_<YYYY-MM-DD>. Cada vendedor la suya; el supervisor
+    // lee todas. Se valida por el id porque al iniciar se lee la de hoy
+    // aunque todavía no exista.
+    match /jornadas/{jornadaId} {
+      allow read: if esSupervisor() || (esInterno() && jornadaId.matches(request.auth.uid + '_.*'));
+      allow create, update: if esInterno() && jornadaId.matches(request.auth.uid + '_.*') && esMio('vendedorId');
+      allow delete: if esSupervisor();
+    }
+
+    // Visitas: los internos leen todas (la ruta y el panel las consultan
+    // por jornada o por fecha). Cada uno crea las suyas; reescribir la misma
+    // visita (reintento de la cola sin señal) solo si sigue siendo suya.
+    match /visitas/{visitaId} {
+      allow read: if esInterno();
+      allow create: if esInterno() && esMio('vendedorId');
+      allow update: if esSupervisor()
+        || (esInterno() && resource.data.vendedorId == request.auth.uid && esMio('vendedorId'));
+      allow delete: if esSupervisor();
+    }
+
+    // Jefes de tienda: los vendedores los crean, editan y dan de baja.
+    match /jefesTienda/{jefeId} {
+      allow read: if esInterno();
+      allow create, update: if esInterno();
+      allow delete: if esSupervisor();
+    }
+
+    // Checklist de mantención: lo editan los supervisores desde el panel.
+    match /preguntasMantencion/{preguntaId} {
+      allow read: if esInterno();
+      allow write: if esSupervisor();
+    }
+
+    // Catálogo: se carga con `npm run importar:productos` (cuenta supervisor).
+    match /productos/{productoId} {
+      allow read: if esInterno();
+      allow write: if esSupervisor();
     }
   }
 }

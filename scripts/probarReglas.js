@@ -1,0 +1,315 @@
+/**
+ * Prueba firestore.rules y storage.rules SIN desplegarlas, contra la API de
+ * Firebase Rules (projects.test). No lee ni escribe datos reales: cada caso
+ * simula un usuario, una ruta y una operación, y dice si debe permitirse.
+ *
+ * Uso: npm run probar:reglas
+ * Necesita GOOGLE_APPLICATION_CREDENTIALS en .env (la misma cuenta de
+ * servicio del deploy). Sale con código 1 si algún caso falla.
+ *
+ * Agregar casos aquí cada vez que cambien las reglas (E1 en adelante:
+ * externos, reportes, incidencias...). Ver docs/plan-perfil-externo.md.
+ */
+require('dotenv').config();
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const sa = JSON.parse(fs.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
+const PROYECTO = sa.project_id;
+const BUCKET = process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || `${PROYECTO}.appspot.com`;
+const raiz = path.join(__dirname, '..');
+
+async function token() {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const ahora = Math.floor(Date.now() / 1000);
+  const cuerpo = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
+    iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/cloud-platform',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: ahora,
+    exp: ahora + 600,
+  })}`;
+  const firma = crypto.createSign('RSA-SHA256').update(cuerpo).sign(sa.private_key, 'base64url');
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${cuerpo}.${firma}`,
+  });
+  const j = await r.json();
+  if (!j.access_token) throw new Error('No se pudo obtener token: ' + JSON.stringify(j));
+  return j.access_token;
+}
+
+// ---- Usuarios simulados ----
+const USUARIOS = {
+  supervisor: { rol: 'supervisor' },
+  vendedor: { rol: 'vendedor' },
+  inactivo: { rol: 'vendedor', activo: false },
+  externo: { rol: 'externo', tiendaId: 'copec-prueba' },
+  sinPerfil: null, // cuenta de Auth sin documento en `vendedores`
+};
+const uidDe = (u) => `uid-${u}`;
+const correoDe = (u) => `${u.toLowerCase()}@prueba.cl`;
+const DOCS = '/databases/(default)/documents';
+
+function mocks(usuario) {
+  if (!usuario) return [];
+  const ruta = `${DOCS}/vendedores/${uidDe(usuario)}`;
+  const datos = USUARIOS[usuario];
+  return [
+    { function: 'exists', args: [{ exactValue: ruta }], result: { value: !!datos } },
+    datos
+      ? { function: 'get', args: [{ exactValue: ruta }], result: { value: { data: datos } } }
+      : { function: 'get', args: [{ exactValue: ruta }], result: { undefined: {} } },
+  ];
+}
+
+/** usuario: clave de USUARIOS o null (sin sesión). */
+function caso(nombre, esperado, usuario, metodo, ruta, { nuevo, actual, storage } = {}) {
+  const request = {
+    auth: usuario ? { uid: uidDe(usuario), token: { email: correoDe(usuario) } } : null,
+    path: storage ? `/b/${BUCKET}/o/${ruta}` : `${DOCS}/${ruta}`,
+    method: metodo,
+  };
+  if (nuevo) request.resource = storage ? nuevo : { data: nuevo };
+  const tc = { expectation: esperado ? 'ALLOW' : 'DENY', request, functionMocks: mocks(usuario) };
+  if (actual) tc.resource = { data: actual };
+  return { nombre, tc };
+}
+const SI = true;
+const NO = false;
+const hoy = (u) => `${uidDe(u)}_2026-12-07`;
+const solicitud = (u, extra = {}) => ({
+  nombre: 'Persona Nueva',
+  email: correoDe(u),
+  tipo: 'brandon',
+  tiendaTexto: '',
+  estado: 'pendiente',
+  creadaEn: '2026-12-07T12:00:00Z',
+  ...extra,
+});
+const tiendaRuta ={ id: 't1', nombre: 'Tienda', esMinima: true, vendedorAsignadoId: uidDe('vendedor') };
+
+const FIRESTORE = [
+  // Perfiles
+  caso('vendedor lee su perfil', SI, 'vendedor', 'get', `vendedores/${uidDe('vendedor')}`),
+  caso('vendedor NO lee otro perfil', NO, 'vendedor', 'get', `vendedores/${uidDe('supervisor')}`),
+  caso('vendedor NO lista perfiles', NO, 'vendedor', 'list', 'vendedores/x'),
+  caso('vendedor NO se cambia el rol', NO, 'vendedor', 'update', `vendedores/${uidDe('vendedor')}`, {
+    actual: { rol: 'vendedor' },
+    nuevo: { rol: 'supervisor' },
+  }),
+  caso('cuenta sin perfil lee su perfil (para saber que no está habilitada)', SI, 'sinPerfil', 'get', `vendedores/${uidDe('sinPerfil')}`),
+  caso('cuenta sin perfil NO se crea perfil', NO, 'sinPerfil', 'create', `vendedores/${uidDe('sinPerfil')}`, {
+    nuevo: { rol: 'vendedor', nombre: 'x' },
+  }),
+  caso('externo NO se cambia el rol', NO, 'externo', 'update', `vendedores/${uidDe('externo')}`, {
+    actual: { rol: 'externo' },
+    nuevo: { rol: 'supervisor' },
+  }),
+  caso('supervisor lista perfiles', SI, 'supervisor', 'list', 'vendedores/x'),
+  caso('supervisor cambia rol de otro', SI, 'supervisor', 'update', `vendedores/${uidDe('vendedor')}`, {
+    actual: { rol: 'vendedor' },
+    nuevo: { rol: 'supervisor' },
+  }),
+  caso('supervisor crea perfil', SI, 'supervisor', 'create', 'vendedores/nuevo', { nuevo: { rol: 'vendedor', nombre: 'x' } }),
+
+  // Solicitudes de acceso ("Crear cuenta")
+  caso('cuenta nueva crea su solicitud', SI, 'sinPerfil', 'create', `solicitudesAcceso/${uidDe('sinPerfil')}`, {
+    nuevo: solicitud('sinPerfil'),
+  }),
+  caso('cuenta nueva crea solicitud de tienda', SI, 'sinPerfil', 'create', `solicitudesAcceso/${uidDe('sinPerfil')}`, {
+    nuevo: solicitud('sinPerfil', { tipo: 'tienda', tiendaTexto: 'Pronto Trapenses' }),
+  }),
+  caso('cuenta nueva NO crea solicitud con otro uid', NO, 'sinPerfil', 'create', 'solicitudesAcceso/otro', {
+    nuevo: solicitud('sinPerfil'),
+  }),
+  caso('cuenta nueva NO se autoaprueba al crear', NO, 'sinPerfil', 'create', `solicitudesAcceso/${uidDe('sinPerfil')}`, {
+    nuevo: solicitud('sinPerfil', { estado: 'aprobada' }),
+  }),
+  caso('cuenta nueva NO agrega campos (ej. rol)', NO, 'sinPerfil', 'create', `solicitudesAcceso/${uidDe('sinPerfil')}`, {
+    nuevo: solicitud('sinPerfil', { rol: 'supervisor' }),
+  }),
+  caso('cuenta nueva NO usa un correo ajeno', NO, 'sinPerfil', 'create', `solicitudesAcceso/${uidDe('sinPerfil')}`, {
+    nuevo: solicitud('sinPerfil', { email: 'jefe@brand-on.cl' }),
+  }),
+  caso('cuenta nueva NO manda tipo inventado', NO, 'sinPerfil', 'create', `solicitudesAcceso/${uidDe('sinPerfil')}`, {
+    nuevo: solicitud('sinPerfil', { tipo: 'supervisor' }),
+  }),
+  caso('cuenta nueva lee su solicitud', SI, 'sinPerfil', 'get', `solicitudesAcceso/${uidDe('sinPerfil')}`),
+  caso('cuenta nueva NO lee solicitud ajena', NO, 'sinPerfil', 'get', 'solicitudesAcceso/otro'),
+  caso('cuenta nueva NO lista solicitudes', NO, 'sinPerfil', 'list', 'solicitudesAcceso/x'),
+  caso('cuenta nueva NO cambia su solicitud a aprobada', NO, 'sinPerfil', 'update', `solicitudesAcceso/${uidDe('sinPerfil')}`, {
+    actual: solicitud('sinPerfil'),
+    nuevo: solicitud('sinPerfil', { estado: 'aprobada' }),
+  }),
+  caso('sin sesión NO crea solicitudes', NO, null, 'create', 'solicitudesAcceso/x', { nuevo: solicitud('sinPerfil') }),
+  caso('vendedor NO lista solicitudes', NO, 'vendedor', 'list', 'solicitudesAcceso/x'),
+  caso('supervisor lista solicitudes', SI, 'supervisor', 'list', 'solicitudesAcceso/x'),
+  caso('supervisor aprueba solicitud', SI, 'supervisor', 'update', `solicitudesAcceso/${uidDe('sinPerfil')}`, {
+    actual: solicitud('sinPerfil'),
+    nuevo: solicitud('sinPerfil', { estado: 'aprobada', resueltaPorId: uidDe('supervisor'), resueltaEn: '2026-12-07T12:00:00Z' }),
+  }),
+  caso('supervisor crea el perfil al aprobar', SI, 'supervisor', 'create', `vendedores/${uidDe('sinPerfil')}`, {
+    nuevo: { nombre: 'Nuevo', email: correoDe('sinPerfil'), rol: 'vendedor', minimoDiario: 0, activo: true },
+  }),
+
+  // Tiendas
+  caso('vendedor lista tiendas', SI, 'vendedor', 'list', 'tiendas/x'),
+  caso('supervisor lista tiendas', SI, 'supervisor', 'list', 'tiendas/x'),
+  caso('sin sesión NO lista tiendas', NO, null, 'list', 'tiendas/x'),
+  caso('cuenta sin perfil NO lista tiendas', NO, 'sinPerfil', 'list', 'tiendas/x'),
+  caso('cuenta inactiva NO lista tiendas', NO, 'inactivo', 'list', 'tiendas/x'),
+  caso('externo NO lista tiendas', NO, 'externo', 'list', 'tiendas/x'),
+  caso('vendedor crea tienda de "Nueva visita"', SI, 'vendedor', 'create', 'tiendas/nueva', {
+    nuevo: { nombre: 'X', esMinima: false, agregadaPorVendedor: true },
+  }),
+  caso('vendedor NO crea tienda mínima', NO, 'vendedor', 'create', 'tiendas/nueva', {
+    nuevo: { nombre: 'X', esMinima: true, agregadaPorVendedor: true },
+  }),
+  caso('vendedor actualiza último inventario', SI, 'vendedor', 'update', 'tiendas/t1', {
+    actual: tiendaRuta,
+    nuevo: { ...tiendaRuta, ultimoInventario: { exhibidor: [], bodega: [], bodegaRevisada: true } },
+  }),
+  caso('vendedor reescribe su tienda nueva igual (reintento)', SI, 'vendedor', 'update', 'tiendas/t1', {
+    actual: tiendaRuta,
+    nuevo: tiendaRuta,
+  }),
+  caso('vendedor NO se asigna tiendas', NO, 'vendedor', 'update', 'tiendas/t1', {
+    actual: tiendaRuta,
+    nuevo: { ...tiendaRuta, vendedorAsignadoId: 'otro' },
+  }),
+  caso('vendedor NO borra tiendas', NO, 'vendedor', 'delete', 'tiendas/t1', { actual: tiendaRuta }),
+  caso('supervisor asigna tienda', SI, 'supervisor', 'update', 'tiendas/t1', {
+    actual: tiendaRuta,
+    nuevo: { ...tiendaRuta, vendedorAsignadoId: '' },
+  }),
+
+  // Jornadas
+  caso('vendedor lee su jornada de hoy (aunque no exista)', SI, 'vendedor', 'get', `jornadas/${hoy('vendedor')}`),
+  caso('vendedor NO lee jornada ajena', NO, 'vendedor', 'get', `jornadas/${hoy('supervisor')}`),
+  caso('supervisor lee jornada ajena', SI, 'supervisor', 'get', `jornadas/${hoy('vendedor')}`),
+  caso('vendedor crea su jornada', SI, 'vendedor', 'create', `jornadas/${hoy('vendedor')}`, {
+    nuevo: { vendedorId: uidDe('vendedor'), tiendaIds: [], visitaIds: [] },
+  }),
+  caso('vendedor actualiza su jornada', SI, 'vendedor', 'update', `jornadas/${hoy('vendedor')}`, {
+    actual: { vendedorId: uidDe('vendedor'), tiendaIds: [], visitaIds: [] },
+    nuevo: { vendedorId: uidDe('vendedor'), tiendaIds: [], visitaIds: ['v1'] },
+  }),
+  caso('vendedor NO crea jornada a nombre de otro', NO, 'vendedor', 'create', `jornadas/${hoy('vendedor')}`, {
+    nuevo: { vendedorId: uidDe('supervisor') },
+  }),
+  caso('vendedor NO escribe jornada ajena', NO, 'vendedor', 'create', `jornadas/${hoy('supervisor')}`, {
+    nuevo: { vendedorId: uidDe('supervisor') },
+  }),
+  caso('cuenta sin perfil NO crea jornada', NO, 'sinPerfil', 'create', `jornadas/${hoy('sinPerfil')}`, {
+    nuevo: { vendedorId: uidDe('sinPerfil') },
+  }),
+
+  // Visitas
+  caso('vendedor lista visitas', SI, 'vendedor', 'list', 'visitas/x'),
+  caso('cuenta sin perfil NO lista visitas', NO, 'sinPerfil', 'list', 'visitas/x'),
+  caso('externo NO lista visitas', NO, 'externo', 'list', 'visitas/x'),
+  caso('vendedor registra su visita', SI, 'vendedor', 'create', 'visitas/v1', { nuevo: { vendedorId: uidDe('vendedor'), tiendaId: 't1' } }),
+  caso('vendedor NO registra visita a nombre de otro', NO, 'vendedor', 'create', 'visitas/v1', {
+    nuevo: { vendedorId: uidDe('supervisor') },
+  }),
+  caso('vendedor reescribe su visita (reintento)', SI, 'vendedor', 'update', 'visitas/v1', {
+    actual: { vendedorId: uidDe('vendedor') },
+    nuevo: { vendedorId: uidDe('vendedor') },
+  }),
+  caso('vendedor NO edita visita ajena', NO, 'vendedor', 'update', 'visitas/v1', {
+    actual: { vendedorId: uidDe('supervisor') },
+    nuevo: { vendedorId: uidDe('vendedor') },
+  }),
+  caso('vendedor NO borra visitas', NO, 'vendedor', 'delete', 'visitas/v1', { actual: { vendedorId: uidDe('vendedor') } }),
+
+  // Jefes, checklist, catálogo
+  caso('vendedor crea jefe de tienda', SI, 'vendedor', 'create', 'jefesTienda/j1', { nuevo: { tiendaId: 't1', nombre: 'X' } }),
+  caso('cuenta sin perfil NO lee jefes', NO, 'sinPerfil', 'list', 'jefesTienda/x'),
+  caso('externo NO lee jefes', NO, 'externo', 'list', 'jefesTienda/x'),
+  caso('vendedor lee checklist', SI, 'vendedor', 'list', 'preguntasMantencion/x'),
+  caso('vendedor NO edita checklist', NO, 'vendedor', 'update', 'preguntasMantencion/p1', {
+    actual: { texto: 'a' },
+    nuevo: { texto: 'b' },
+  }),
+  caso('supervisor edita checklist', SI, 'supervisor', 'update', 'preguntasMantencion/p1', {
+    actual: { texto: 'a' },
+    nuevo: { texto: 'b' },
+  }),
+  caso('vendedor lee catálogo', SI, 'vendedor', 'list', 'productos/x'),
+  caso('vendedor NO edita catálogo', NO, 'vendedor', 'create', 'productos/x', { nuevo: { nombre: 'x' } }),
+  caso('cuenta sin perfil NO lee catálogo', NO, 'sinPerfil', 'list', 'productos/x'),
+  caso('supervisor NO lee colecciones no declaradas', NO, 'supervisor', 'get', 'otraColeccion/x'),
+];
+
+const MB = 1024 * 1024;
+const foto = (u, n = 'antes.jpg') => `jornadas/${hoy(u)}/visitas/t1/${n}`;
+const STORAGE = [
+  caso('vendedor sube foto a su jornada', SI, 'vendedor', 'create', foto('vendedor'), {
+    storage: true,
+    nuevo: { size: 500 * 1024, contentType: 'image/jpeg' },
+  }),
+  caso('vendedor sube foto original grande (9 MB)', SI, 'vendedor', 'create', foto('vendedor'), {
+    storage: true,
+    nuevo: { size: 9 * MB, contentType: 'image/jpeg' },
+  }),
+  caso('vendedor lee su foto (URL de descarga)', SI, 'vendedor', 'get', foto('vendedor'), { storage: true }),
+  caso('vendedor NO sube a jornada ajena', NO, 'vendedor', 'create', foto('supervisor'), {
+    storage: true,
+    nuevo: { size: 500 * 1024, contentType: 'image/jpeg' },
+  }),
+  caso('vendedor NO sube algo que no es imagen', NO, 'vendedor', 'create', foto('vendedor', 'a.pdf'), {
+    storage: true,
+    nuevo: { size: 500 * 1024, contentType: 'application/pdf' },
+  }),
+  caso('vendedor NO sube más de 20 MB', NO, 'vendedor', 'create', foto('vendedor'), {
+    storage: true,
+    nuevo: { size: 25 * MB, contentType: 'image/jpeg' },
+  }),
+  caso('vendedor NO lee foto ajena por ruta', NO, 'vendedor', 'get', foto('supervisor'), { storage: true }),
+  caso('vendedor NO borra fotos', NO, 'vendedor', 'delete', foto('vendedor'), { storage: true }),
+  caso('sin sesión NO lee fotos', NO, null, 'get', foto('vendedor'), { storage: true }),
+  caso('NO se sube fuera de jornadas/', NO, 'supervisor', 'create', 'otra/cosa.jpg', {
+    storage: true,
+    nuevo: { size: 1000, contentType: 'image/jpeg' },
+  }),
+];
+
+async function probar(archivo, casos, t) {
+  const contenido = fs.readFileSync(path.join(raiz, archivo), 'utf8');
+  const r = await fetch(`https://firebaserules.googleapis.com/v1/projects/${PROYECTO}:test`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      source: { files: [{ name: archivo, content: contenido }] },
+      testSuite: { testCases: casos.map((c) => c.tc) },
+    }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`${archivo}: HTTP ${r.status} ${JSON.stringify(j)}`);
+  if (j.issues?.length) console.log(`  Avisos de ${archivo}:`, JSON.stringify(j.issues));
+  let fallas = 0;
+  j.testResults.forEach((res, i) => {
+    const ok = res.state === 'SUCCESS';
+    if (!ok) fallas++;
+    console.log(`  ${ok ? 'ok   ' : 'FALLA'} ${casos[i].nombre}`);
+    if (!ok) console.log('        ', JSON.stringify(res.debugMessages ?? []), JSON.stringify(res.errorPosition ?? {}));
+  });
+  return fallas;
+}
+
+(async () => {
+  const t = await token();
+  console.log('firestore.rules');
+  const f1 = await probar('firestore.rules', FIRESTORE, t);
+  console.log('storage.rules');
+  const f2 = await probar('storage.rules', STORAGE, t);
+  const total = FIRESTORE.length + STORAGE.length;
+  console.log(`\n${total - f1 - f2}/${total} casos ok`);
+  process.exit(f1 + f2 ? 1 : 0);
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

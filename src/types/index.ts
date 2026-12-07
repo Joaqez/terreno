@@ -217,4 +217,30 @@ export interface Vendedor {
    * de administración. 0 = sin fijar todavía → se usa el total de tiendas
    * asignadas como meta (ver HomeScreen/ResumenDiaScreen). */
   minimoDiario: number;
+  /** false = cuenta desactivada: no ve nada (lo exigen las reglas). Sin valor = activa. */
+  activo?: boolean;
+  /** Quién la habilitó y cuándo (desde 2026-12-07, al aprobar una solicitud). */
+  creadoPorId?: string;
+  creadoEn?: string; // ISO
+}
+
+/**
+ * Solicitud de acceso (colección `solicitudesAcceso`, doc id = uid), desde
+ * 2026-12-07. Cualquiera puede crearse una cuenta desde "Crear cuenta" en el
+ * inicio de sesión, pero no ve nada hasta que un supervisor aprueba su
+ * solicitud (eso crea su perfil en `vendedores`). La persona solo puede crear
+ * la suya; aprobar o rechazar lo hace un supervisor (ver firestore.rules).
+ */
+export interface SolicitudAcceso {
+  id: string;
+  nombre: string;
+  email: string;
+  /** 'brandon' = vendedor de la empresa; 'tienda' = trabaja en una tienda (perfil externo, E1). */
+  tipo: 'brandon' | 'tienda';
+  /** Dónde dice trabajar, en texto libre (solo si tipo === 'tienda'). */
+  tiendaTexto: string;
+  estado: 'pendiente' | 'aprobada' | 'rechazada';
+  creadaEn: string; // ISO
+  resueltaPorId?: string;
+  resueltaEn?: string; // ISO
 }

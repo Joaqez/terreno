@@ -8,7 +8,6 @@ import {
   onSnapshot,
   orderBy,
   query,
-  setDoc,
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -23,6 +22,7 @@ import {
   JornadaVendedor,
   PreguntaMantencion,
   Producto,
+  SolicitudAcceso,
   Tienda,
   UbicacionVisita,
   Vendedor,
@@ -76,6 +76,7 @@ const vendedoresCol = collection(db, 'vendedores');
 const productosCol = collection(db, 'productos');
 const jefesTiendaCol = collection(db, 'jefesTienda');
 const preguntasCol = collection(db, 'preguntasMantencion');
+const solicitudesCol = collection(db, 'solicitudesAcceso');
 
 /** Fecha de hoy (YYYY-MM-DD) en hora de Chile. Antes se usaba
  * `toISOString()`, que es UTC: el día cambiaba a las 21:00 (20:00 en
@@ -126,6 +127,7 @@ let unsubTiendas: Unsubscribe | null = null;
 let unsubProductos: Unsubscribe | null = null;
 let unsubJefes: Unsubscribe | null = null;
 let unsubPreguntas: Unsubscribe | null = null;
+let unsubSolicitudes: Unsubscribe | null = null;
 
 interface TerrenoState {
   vendedor: Vendedor;
@@ -139,6 +141,9 @@ interface TerrenoState {
   visitas: Visita[];
   borrador: BorradorVisita | null;
   cargandoInicial: boolean;
+  /** true = la cuenta existe en Firebase Auth pero un supervisor no le ha
+   * creado perfil en `vendedores` (o está desactivada). No ve nada. */
+  cuentaNoHabilitada: boolean;
   /** Lista de vendedores para el panel de administración (asignar tiendas,
    * editar rol/meta) — no se carga en el arranque normal, solo cuando se
    * entra a esa sección. */
@@ -184,6 +189,11 @@ interface TerrenoState {
   cargarVisitasAdmin: () => Promise<void>;
   actualizarTienda: (tiendaId: string, cambios: Partial<Omit<Tienda, 'id'>>) => void;
   actualizarVendedor: (vendedorId: string, cambios: Partial<Pick<Vendedor, 'rol' | 'minimoDiario' | 'nombre'>>) => void;
+  /** Solicitudes de acceso (solo se cargan para supervisores, en vivo). */
+  solicitudesAcceso: SolicitudAcceso[];
+  /** Crea el perfil en `vendedores` con ese rol y marca la solicitud como aprobada. */
+  aprobarSolicitud: (solicitud: SolicitudAcceso, rol: 'vendedor' | 'supervisor') => void;
+  rechazarSolicitud: (solicitud: SolicitudAcceso) => void;
 }
 
 export const useTerrenoStore = create<TerrenoState>((set, get) => ({
@@ -196,9 +206,11 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
   visitas: [],
   borrador: null,
   cargandoInicial: true,
+  cuentaNoHabilitada: false,
   vendedoresDisponibles: [],
   visitasAdmin: [],
   cargandoVisitasAdmin: false,
+  solicitudesAcceso: [],
 
   setVendedorAutenticado: (usuario) => {
     set({
@@ -221,6 +233,8 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
     unsubJefes = null;
     unsubPreguntas?.();
     unsubPreguntas = null;
+    unsubSolicitudes?.();
+    unsubSolicitudes = null;
     set({
       vendedor: vendedorVacio,
       tiendas: [],
@@ -231,8 +245,10 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       visitas: [],
       borrador: null,
       cargandoInicial: true,
+      cuentaNoHabilitada: false,
       vendedoresDisponibles: [],
       visitasAdmin: [],
+      solicitudesAcceso: [],
     });
   },
 
@@ -293,22 +309,32 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
 
       // Perfil del vendedor (rol, meta diaria) — vive aparte de Firebase Auth
       // porque Auth no tiene "rol" ni lo necesita el panel de administración
-      // para listar vendedores. Si es la primera vez que esta cuenta entra,
-      // se crea con los valores por defecto (rol vendedor, sin meta fijada).
-      const perfilRef = doc(vendedoresCol, vendedorId);
-      const perfilSnap = await getDoc(perfilRef);
-      const vendedorActual = get().vendedor;
-      if (perfilSnap.exists()) {
-        const perfil = perfilSnap.data() as Partial<Vendedor>;
-        set({ vendedor: { ...vendedorActual, rol: perfil.rol ?? 'vendedor', minimoDiario: perfil.minimoDiario ?? 0 } });
-      } else {
-        const perfilNuevo: Omit<Vendedor, 'id'> = {
-          nombre: vendedorActual.nombre,
-          email: vendedorActual.email,
-          rol: 'vendedor',
-          minimoDiario: 0,
-        };
-        await setDoc(perfilRef, perfilNuevo);
+      // para listar vendedores. Desde 2026-12-07 (E0, seguridad) ya NO se crea
+      // solo al primer login: antes cualquier cuenta nueva quedaba como
+      // vendedor y veía todo. Sin perfil (o con `activo: false`) la cuenta no
+      // ve nada; el perfil lo crea un supervisor (o
+      // `npm run gestionar:vendedor`). Las reglas de Firestore exigen lo mismo.
+      const perfilSnap = await getDoc(doc(vendedoresCol, vendedorId));
+      const perfil = perfilSnap.exists() ? (perfilSnap.data() as Partial<Vendedor> & { activo?: boolean }) : null;
+      if (!perfil || perfil.activo === false || (perfil.rol !== 'vendedor' && perfil.rol !== 'supervisor')) {
+        get().cerrarSesionLocal();
+        set({ cuentaNoHabilitada: true, cargandoInicial: false });
+        return;
+      }
+      set({ vendedor: { ...get().vendedor, rol: perfil.rol, minimoDiario: perfil.minimoDiario ?? 0 } });
+
+      // Supervisores: solicitudes de acceso en vivo (aviso en Inicio y lista
+      // en el panel de vendedores).
+      unsubSolicitudes?.();
+      unsubSolicitudes = null;
+      if (perfil.rol === 'supervisor') {
+        unsubSolicitudes = onSnapshot(solicitudesCol, (snap) => {
+          set({
+            solicitudesAcceso: snap.docs
+              .map((d) => ({ id: d.id, ...d.data() }) as SolicitudAcceso)
+              .sort((a, b) => b.creadaEn.localeCompare(a.creadaEn)),
+          });
+        });
       }
 
       // Si ya existe una jornada de hoy en Firestore (ej. la app se cerró a
@@ -559,6 +585,35 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       set({ vendedor: { ...get().vendedor, ...cambios } });
     }
     escribirConCola('vendedores', vendedorId, 'update', cambios);
+  },
+
+  aprobarSolicitud: (solicitud, rol) => {
+    const ahora = new Date().toISOString();
+    const yo = get().vendedor.id;
+    const perfil: Omit<Vendedor, 'id'> = {
+      nombre: solicitud.nombre,
+      email: solicitud.email,
+      rol,
+      minimoDiario: 0,
+      activo: true,
+      creadoPorId: yo,
+      creadoEn: ahora,
+    };
+    // Aprobada como vendedor/supervisor = es de Brand On, aunque haya marcado
+    // "En una tienda" por error (el supervisor lo corrige al aprobar).
+    const resolucion = { estado: 'aprobada' as const, tipo: 'brandon' as const, resueltaPorId: yo, resueltaEn: ahora };
+    set({
+      vendedoresDisponibles: [...get().vendedoresDisponibles.filter((v) => v.id !== solicitud.id), { id: solicitud.id, ...perfil }],
+      solicitudesAcceso: get().solicitudesAcceso.map((s) => (s.id === solicitud.id ? { ...s, ...resolucion } : s)),
+    });
+    escribirConCola('vendedores', solicitud.id, 'set', perfil);
+    escribirConCola('solicitudesAcceso', solicitud.id, 'update', resolucion);
+  },
+
+  rechazarSolicitud: (solicitud) => {
+    const resolucion = { estado: 'rechazada' as const, resueltaPorId: get().vendedor.id, resueltaEn: new Date().toISOString() };
+    set({ solicitudesAcceso: get().solicitudesAcceso.map((s) => (s.id === solicitud.id ? { ...s, ...resolucion } : s)) });
+    escribirConCola('solicitudesAcceso', solicitud.id, 'update', resolucion);
   },
 }));
 

@@ -269,17 +269,25 @@ consulta.
 
 - **Quién es supervisor**: colección nueva `vendedores` en Firestore (doc id
   = uid de Firebase Auth), con `{nombre, email, rol: 'vendedor' |
-  'supervisor', minimoDiario: number}`. Se crea sola con valores por defecto
-  (`rol: 'vendedor'`, `minimoDiario: 0`) la primera vez que esa cuenta inicia
-  sesión (`inicializar()` en `store.ts`). El botón "Administración" en
-  `HomeScreen` solo aparece si `vendedor.rol === 'supervisor'`.
-- **Sin seguridad real del lado del servidor todavía** — es una
-  simplificación deliberada para un equipo de 2-4 personas de confianza: el
-  botón de administración se oculta en la UI para quien no es supervisor,
-  pero `firestore.rules` sigue permitiendo escribir en `tiendas`/`vendedores`
-  a cualquier cuenta autenticada (lo necesita igual un vendedor común para
-  crear sus "Nueva visita"). Si el equipo crece o deja de ser 100% de
-  confianza, esto hay que endurecerlo.
+  'supervisor', minimoDiario: number, activo?: boolean}`. **Desde 2026-12-07
+  ya no se crea sola** al primer login (antes cualquier cuenta nueva quedaba
+  como vendedor y veía todo): sin perfil, o con `activo: false`, la app
+  muestra "Tu cuenta no está habilitada". El perfil lo crea un supervisor.
+  El botón "Administración" en `HomeScreen` solo aparece si
+  `vendedor.rol === 'supervisor'`.
+- **Seguridad en el servidor (E0, 2026-12-07):** `firestore.rules` y
+  `storage.rules` exigen perfil habilitado y limitan qué escribe cada rol
+  (detalle en los comentarios de cada archivo). Un vendedor no puede
+  cambiarse el rol, asignarse tiendas, ni escribir jornadas o visitas a
+  nombre de otro; solo crea tiendas de "Nueva visita" y, en las demás, solo
+  actualiza `ultimoInventario`. Las fotos solo se suben a la carpeta de la
+  jornada propia. **Las reglas se despliegan desde el repo** con `npm run
+  deploy:reglas` (corre antes `npm run probar:reglas`, que las evalúa sin
+  desplegarlas contra la API de Firebase Rules); ya no se pegan en la
+  consola. Si una pantalla nueva lee o escribe algo nuevo, hay que agregarlo
+  a las reglas y a `scripts/probarReglas.js`, o fallará con
+  "permission-denied". Los scripts de `scripts/` entran con la cuenta
+  `SEED_EMAIL` del `.env`, que tiene que ser supervisor.
 - **`minimoDiario`**: la meta de tiendas a visitar por día, independiente de
   cuántas tiendas tenga asignadas un vendedor en total. `0` = sin fijar, y
   en ese caso `HomeScreen`/`CierreDiaScreen`/`ResumenDiaScreen` usan como
@@ -294,6 +302,10 @@ consulta.
   argumento de línea de comandos, porque cualquier texto escrito en la
   terminal de Claude Code queda visible en la conversación). Después de eso,
   todo se maneja desde la app. Mismo criterio aplica a `npm run set:nombre`.
+  **Desde E0 (2026-12-07)** ese script solo funciona si la cuenta ya es
+  supervisor (las reglas no dejan que nadie se suba el rol solo). Si algún
+  día no quedara ningún supervisor, el rol se fija con la cuenta de servicio
+  (firebase-admin), que no pasa por las reglas.
 
 ### El flujo de visita — IMPORTANTE, cambió respecto a la primera versión
 Feedback clave de la reunión del 2026-09-07: la mayoría de las visitas son
@@ -592,14 +604,21 @@ app. **No está implementado ni diseñado todavía.** Antes de construirlo:
   nueva en Firestore). Permite asignar `vendedorAsignadoId` por tienda y
   fijar `minimoDiario` por vendedor, pero `iniciarJornada()` todavía no
   filtra por esa asignación (ver la nota en "Ruta del día").
-- Autenticación real con Firebase Auth (`LoginScreen`, correo/contraseña) —
-  las cuentas se crean a mano en la consola de Firebase, no hay
-  auto-registro. El "nombre a mostrar" hay que fijarlo por código
-  (`npm run set:nombre`) porque la consola de Firebase no tiene un campo
-  editable para eso.
-- Las reglas de Firestore (`firestore.rules`, en la raíz del repo) exigen
-  sesión iniciada (`request.auth != null`) pero todavía no distinguen dueño
-  del documento.
+- Autenticación real con Firebase Auth (`LoginScreen`, correo/contraseña).
+  **Registro con aprobación (2026-12-07):** cada persona se crea su cuenta
+  con "Crear cuenta" (nombre, correo, contraseña, si es de Brand On o de una
+  tienda), lo que crea una solicitud en `solicitudesAcceso/<uid>`. No ve nada
+  (`CuentaPendiente.tsx`) hasta que un supervisor la aprueba en
+  `AdminVendedoresScreen` ("Solicitudes de acceso"), lo que crea su perfil
+  en `vendedores` con el rol elegido; si la aprueban con la app abierta,
+  entra sola. El Inicio del supervisor avisa cuando hay solicitudes. Las de
+  personas de tiendas no se pueden aprobar hasta que exista el perfil
+  externo (E1 del plan). También hay "¿Olvidaste tu contraseña?" (correo de
+  Firebase Auth, gratis). Ya no hace falta crear cuentas en la consola de
+  Firebase. El nombre se corrige desde el panel (campo "Nombre").
+- Las reglas de Firestore y Storage (`firestore.rules`, `storage.rules`) se
+  basan en el rol del perfil — ver "Seguridad en el servidor" en "Panel de
+  administración".
 - Subida de fotos a Firebase Storage funcionando (confirmado end-to-end
   2026-09-08: foto antes/después de cada visita se suben apenas se toman,
   no al guardar). `src/lib/storage.ts` + `src/lib/useFotoConSubida.ts`
