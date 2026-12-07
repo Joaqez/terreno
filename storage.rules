@@ -24,6 +24,15 @@ service firebase.storage {
 
     // Fotos del reporte de tienda (E2): reportes/<uid>/<reporteId>/... Cada
     // persona sube y lee solo en su carpeta; el panel las ve por su URL.
+    // Archivos de la biblioteca (E6): PDF o imágenes, en la carpeta de quien
+    // los sube (supervisores, desde el panel). Se ven por su URL.
+    match /capacitaciones/{uid}/{resto=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.size < 20 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
+    }
+
     match /incidencias/{uid}/{resto=**} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid

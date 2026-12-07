@@ -4,9 +4,10 @@
  *
  * Uso: npm run probar:objetivos   (sale con código 1 si algo falla)
  */
+import { corregir, estadoCuestionario, problemasContenido, respuestaCorrecta } from '../src/lib/capacitaciones';
 import { calcularAvance, fechaChile, OBJETIVO_POR_DEFECTO } from '../src/lib/objetivos';
 import { semanaISO } from '../src/lib/reportes';
-import { EstadoReporte, ReporteTienda } from '../src/types';
+import { EstadoReporte, IntentoCuestionario, ReporteTienda } from '../src/types';
 
 let fallas = 0;
 function igual(nombre: string, obtenido: unknown, esperado: unknown) {
@@ -99,6 +100,41 @@ console.log('Objetivo');
 {
   const a = calcularAvance([rep('2026-12-07'), rep('2026-12-08')], { ...C, reportesRequeridos: 2, maxPorSemana: 3 }, SEMANA);
   igual('configurable: con 2 requeridos, 2 aprobados cierran un ciclo', [a.ciclos.length, a.contados], [1, 0]);
+}
+
+console.log('Cuestionarios (E6)');
+{
+  const q = {
+    minimoAprobacion: 80,
+    maxIntentos: 2,
+    preguntas: [
+      { texto: 'a', tipo: 'unica' as const, opciones: ['x', 'y'], correctas: [1], explicacion: '' },
+      { texto: 'b', tipo: 'multiple' as const, opciones: ['x', 'y', 'z'], correctas: [0, 2], explicacion: '' },
+      { texto: 'c', tipo: 'vf' as const, opciones: ['Verdadero', 'Falso'], correctas: [0], explicacion: '' },
+      { texto: 'd', tipo: 'unica' as const, opciones: ['x', 'y'], correctas: [0], explicacion: '' },
+      { texto: 'e', tipo: 'unica' as const, opciones: ['x', 'y'], correctas: [0], explicacion: '' },
+    ],
+  };
+  igual('todo bien: 100% y aprueba', corregir(q, [[1], [2, 0], [0], [0], [0]]), { correctas: 5, total: 5, porcentaje: 100, aprobado: true });
+  igual('varias correctas: falta una = mal', respuestaCorrecta(q.preguntas[1], [0]), false);
+  igual('varias correctas: una de más = mal', respuestaCorrecta(q.preguntas[1], [0, 1, 2]), false);
+  igual('4 de 5 = 80%: aprueba justo', corregir(q, [[1], [0, 2], [0], [0], [1]]).aprobado, true);
+  igual('3 de 5 = 60%: no aprueba', corregir(q, [[0], [0, 2], [0], [0], [1]]).aprobado, false);
+  const intento = (porcentaje: number, aprobado: boolean) =>
+    ({ id: 'i', capacitacionId: 'c', usuarioId: 'u', usuarioNombre: 'U', tiendaId: 't', respuestas: [], correctas: 0, total: 5, porcentaje, aprobado, en: '' }) as IntentoCuestionario;
+  igual('con 1 intento fallido de 2 todavía puede', estadoCuestionario(q, [intento(60, false)]).puedeIntentar, true);
+  igual('con 2 intentos fallidos de 2 ya no puede', estadoCuestionario(q, [intento(60, false), intento(40, false)]).puedeIntentar, false);
+  igual('aprobado: no necesita intentar más', estadoCuestionario(q, [intento(100, true)]).puedeIntentar, false);
+  igual('sin límite de intentos: siempre puede', estadoCuestionario({ ...q, maxIntentos: 0 }, Array(9).fill(intento(0, false))).puedeIntentar, true);
+  const base = { titulo: 'T', cadenas: ['todas'], cuestionario: null, cuerpo: 'x', archivos: [], videoUrl: '' };
+  igual('contenido completo: sin problemas', problemasContenido(base), []);
+  igual('sin título: avisa', problemasContenido({ ...base, titulo: ' ' }).length, 1);
+  igual('link de video sin https: avisa', problemasContenido({ ...base, videoUrl: 'youtube.com/x' }).length, 1);
+  igual(
+    'pregunta sin respuesta correcta marcada: avisa',
+    problemasContenido({ ...base, cuestionario: { ...q, preguntas: [{ ...q.preguntas[0], correctas: [] }] } }).length,
+    1
+  );
 }
 
 console.log(fallas ? `\n${fallas} FALLA(S)` : '\nTodo ok');

@@ -8,6 +8,7 @@ import { cadenaDeTienda } from '../lib/catalogo';
 import { linkCorreo, linkLlamar, linkWhatsApp } from '../lib/contacto';
 import { auth } from '../lib/firebase';
 import TarjetaObjetivo from '../components/TarjetaObjetivo';
+import { pendiente } from './BibliotecaScreen';
 import { calcularAvance } from '../lib/objetivos';
 import { semanaISO } from '../lib/reportes';
 import { fechaHoyChile, leerPerfil, nombreVisible, primerNombre, useTerrenoStore } from '../lib/store';
@@ -27,8 +28,8 @@ const MODULOS: { clave: string; icono: keyof typeof Ionicons.glyphMap; titulo: s
   { clave: 'reporte', icono: 'clipboard-outline', titulo: 'Hacer reporte', detalle: 'Stock y estado del exhibidor', listo: true },
   { clave: 'problema', icono: 'alert-circle-outline', titulo: 'Reportar un problema', detalle: 'Exhibidor, luces, productos', listo: true },
   { clave: 'objetivos', icono: 'trophy-outline', titulo: 'Mis objetivos', detalle: 'Tu avance del ciclo', listo: true },
-  { clave: 'capacitaciones', icono: 'school-outline', titulo: 'Capacitaciones', detalle: 'Cursos y cuestionarios' },
-  { clave: 'manuales', icono: 'document-text-outline', titulo: 'Manuales', detalle: 'Fichas y documentos' },
+  { clave: 'capacitaciones', icono: 'school-outline', titulo: 'Capacitaciones', detalle: 'Cursos y cuestionarios', listo: true },
+  { clave: 'manuales', icono: 'document-text-outline', titulo: 'Manuales', detalle: 'Fichas y documentos', listo: true },
   { clave: 'historial', icono: 'time-outline', titulo: 'Historial', detalle: 'Tus reportes anteriores', listo: true },
 ];
 
@@ -39,19 +40,24 @@ const MODULOS: { clave: string; icono: keyof typeof Ionicons.glyphMap; titulo: s
  * etapas siguientes; por ahora se muestran como "Pronto".
  */
 export default function ExternoInicioScreen({ navigation }: Props) {
-  const { vendedor, tiendas, productos, reportesTienda, borradorReporte, iniciarReporte, incidencias } = useTerrenoStore();
+  const { vendedor, tiendas, productos, reportesTienda, borradorReporte, iniciarReporte, incidencias, capacitaciones, misIntentos } =
+    useTerrenoStore();
   const configObjetivo = useTerrenoStore((s) => s.configObjetivo);
   const avance = calcularAvance(reportesTienda, configObjetivo, semanaISO(fechaHoyChile()));
   const ultimo = reportesTienda[0];
   // Incidencias (E5): sin resolver, y en cuántas el último mensaje es de Brand On.
   const abiertas = incidencias.filter((i) => i.estado !== 'resuelta').length;
   const respondidas = incidencias.filter((i) => i.estado !== 'resuelta' && i.ultimoComentario?.deBrandOn).length;
+  // Biblioteca (E6): capacitaciones obligatorias con cuestionario sin aprobar.
+  const obligatoriasPendientes = capacitaciones.filter((c) => c.estado === 'publicada' && pendiente(c, misIntentos)).length;
   const porCorregir = reportesTienda.filter((r) => r.estado === 'requiere_correccion' && r.autorId === vendedor.id).length;
 
   function abrirModulo(clave: string) {
     if (clave === 'historial') return navigation.navigate('MisReportes');
     if (clave === 'objetivos') return navigation.navigate('MisObjetivos');
     if (clave === 'problema') return navigation.navigate('Incidencias');
+    if (clave === 'capacitaciones') return navigation.navigate('Biblioteca', { seccion: 'capacitaciones' });
+    if (clave === 'manuales') return navigation.navigate('Biblioteca', { seccion: 'manuales' });
     if (clave === 'reporte') {
       // Retoma el reporte a medias si hay uno; si no, empieza uno nuevo.
       if (!borradorReporte) iniciarReporte();
@@ -129,6 +135,8 @@ export default function ExternoInicioScreen({ navigation }: Props) {
             const detalle =
               m.clave === 'reporte' && borradorReporte
                 ? 'Tienes uno a medias'
+                : m.clave === 'capacitaciones' && obligatoriasPendientes
+                  ? `${obligatoriasPendientes} obligatoria${obligatoriasPendientes > 1 ? 's' : ''} pendiente${obligatoriasPendientes > 1 ? 's' : ''}`
                 : m.clave === 'problema' && respondidas
                   ? respondidas === 1 ? 'Te respondieron' : `Te respondieron en ${respondidas}`
                   : m.clave === 'problema' && abiertas

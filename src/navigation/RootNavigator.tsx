@@ -15,6 +15,11 @@ import AdminChecklistScreen from '../screens/AdminChecklistScreen';
 import AdminJefeDetalleScreen from '../screens/AdminJefeDetalleScreen';
 import AdminGaleriaScreen from '../screens/AdminGaleriaScreen';
 import AdminProductosScreen from '../screens/AdminProductosScreen';
+import AdminBibliotecaScreen from '../screens/AdminBibliotecaScreen';
+import AdminContenidoScreen from '../screens/AdminContenidoScreen';
+import BibliotecaScreen from '../screens/BibliotecaScreen';
+import ContenidoScreen from '../screens/ContenidoScreen';
+import CuestionarioScreen from '../screens/CuestionarioScreen';
 import AdminGestionScreen from '../screens/AdminGestionScreen';
 import AdminObjetivosScreen from '../screens/AdminObjetivosScreen';
 import AdminReporteDetalleScreen from '../screens/AdminReporteDetalleScreen';
@@ -68,6 +73,9 @@ const RUTAS_EXTERNO: (keyof RootStackParamList)[] = [
   'Incidencias',
   'IncidenciaNueva',
   'IncidenciaDetalle',
+  'Biblioteca',
+  'Contenido',
+  'Cuestionario',
 ];
 
 /** Pasos de una visita presencial: llevan "Cancelar" arriba y no se puede
@@ -126,6 +134,11 @@ const linking: LinkingOptions<RootStackParamList> = {
       AdminGestion: 'admin/gestion',
       AdminGaleria: 'admin/fotos',
       AdminProductos: 'admin/stock-minimo',
+      AdminBiblioteca: 'admin/biblioteca',
+      AdminContenido: 'admin/contenido',
+      Biblioteca: 'biblioteca',
+      Contenido: 'contenido',
+      Cuestionario: 'cuestionario',
       MisObjetivos: 'objetivos',
       Incidencias: 'incidencias',
       IncidenciaNueva: 'incidencias/nueva',
@@ -223,6 +236,9 @@ export default function RootNavigator({ autenticado }: { autenticado: boolean })
             <Stack.Screen name="MisObjetivos" component={MisObjetivosScreen} options={{ title: '' }} />
             <Stack.Screen name="Incidencias" component={IncidenciasScreen} options={{ title: '' }} />
             <Stack.Screen name="IncidenciaNueva" component={IncidenciaNuevaScreen} options={{ title: '' }} />
+            <Stack.Screen name="Biblioteca" component={BibliotecaScreen} options={{ title: '' }} />
+            <Stack.Screen name="Contenido" component={ContenidoScreen} options={{ title: '' }} />
+            <Stack.Screen name="Cuestionario" component={CuestionarioScreen} options={{ title: '' }} />
             <Stack.Screen name="IncidenciaDetalle" component={IncidenciaDetalleScreen} options={{ title: '' }} />
           </>
         ) : autenticado ? (
@@ -284,6 +300,8 @@ export default function RootNavigator({ autenticado }: { autenticado: boolean })
             <Stack.Screen name="AdminGestion" component={AdminGestionScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminGaleria" component={AdminGaleriaScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminProductos" component={AdminProductosScreen} options={{ title: '' }} />
+            <Stack.Screen name="AdminBiblioteca" component={AdminBibliotecaScreen} options={{ title: '' }} />
+            <Stack.Screen name="AdminContenido" component={AdminContenidoScreen} options={{ title: '' }} />
             <Stack.Screen name="Incidencias" component={IncidenciasScreen} options={{ title: '' }} />
             <Stack.Screen name="IncidenciaDetalle" component={IncidenciaDetalleScreen} options={{ title: '' }} />
             <Stack.Screen name="TiendasRegion" component={TiendasRegionScreen} options={{ title: '' }} />

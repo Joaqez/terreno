@@ -21,6 +21,7 @@ const raiz = path.join(__dirname, '..');
 // ---- Usuarios simulados ----
 const USUARIOS = {
   supervisor: { rol: 'supervisor' },
+  supervisor2: { rol: 'supervisor' },
   vendedor: { rol: 'vendedor' },
   inactivo: { rol: 'vendedor', activo: false },
   externo: { rol: 'externo', tiendaId: 'copec-prueba' },
@@ -124,6 +125,28 @@ const comentario = (u, extra = {}) => ({
   en: '2026-12-07T15:00:00Z',
   ...extra,
 });
+const contenido = (extra = {}) => ({
+  tipo: 'capacitacion',
+  titulo: 'Uso seguro',
+  descripcion: '',
+  cuerpo: 'Texto',
+  videoUrl: '',
+  archivos: [],
+  cadenas: ['todas'],
+  visiblePara: [],
+  obligatoria: false,
+  cuestionario: null,
+  estado: 'borrador',
+  creadoPorId: uidDe('supervisor'),
+  creadoPorNombre: 'Sup',
+  creadoEn: '2026-12-07T10:00:00Z',
+  editadoPorId: uidDe('supervisor'),
+  editadoPorNombre: 'Sup',
+  actualizadoEn: '2026-12-07T10:00:00Z',
+  ...extra,
+});
+const publicado = (extra = {}) =>
+  contenido({ estado: 'publicada', visiblePara: ['todas'], aprobadoPorId: uidDe('supervisor2'), ...extra });
 const REVISION = (estado) => ({
   estado,
   motivo: estado === 'aprobado' ? '' : 'Falta foto',
@@ -351,6 +374,74 @@ const FIRESTORE = [
     docs: { 'incidencias/i1': incidencia() },
   }),
 
+  // Biblioteca y capacitaciones (E6)
+  caso('supervisor crea contenido en borrador', SI, 'supervisor', 'create', 'capacitaciones/c1', { nuevo: contenido() }),
+  caso('supervisor NO crea contenido ya publicado', NO, 'supervisor', 'create', 'capacitaciones/c1', { nuevo: publicado() }),
+  caso('vendedor NO crea contenido', NO, 'vendedor', 'create', 'capacitaciones/c1', {
+    nuevo: contenido({ creadoPorId: uidDe('vendedor'), editadoPorId: uidDe('vendedor') }),
+  }),
+  caso('supervisor envía a revisión', SI, 'supervisor', 'update', 'capacitaciones/c1', {
+    actual: contenido(),
+    nuevo: contenido({ estado: 'en_revision' }),
+  }),
+  caso('quien lo editó NO lo publica', NO, 'supervisor', 'update', 'capacitaciones/c1', {
+    actual: contenido({ estado: 'en_revision' }),
+    nuevo: publicado({ aprobadoPorId: uidDe('supervisor') }),
+  }),
+  caso('otro supervisor lo publica', SI, 'supervisor2', 'update', 'capacitaciones/c1', {
+    actual: contenido({ estado: 'en_revision' }),
+    nuevo: publicado(),
+  }),
+  caso('NO se publica a nombre de otro', NO, 'supervisor2', 'update', 'capacitaciones/c1', {
+    actual: contenido({ estado: 'en_revision' }),
+    nuevo: publicado({ aprobadoPorId: uidDe('supervisor') }),
+  }),
+  caso('NO se publica sin hacerlo visible', NO, 'supervisor2', 'update', 'capacitaciones/c1', {
+    actual: contenido({ estado: 'en_revision' }),
+    nuevo: publicado({ visiblePara: [] }),
+  }),
+  caso('NO queda visible si no está publicada', NO, 'supervisor', 'update', 'capacitaciones/c1', {
+    actual: contenido(),
+    nuevo: contenido({ estado: 'en_revision', visiblePara: ['todas'] }),
+  }),
+  caso('NO se cambia una publicada sin volver a revisión', NO, 'supervisor2', 'update', 'capacitaciones/c1', {
+    actual: publicado(),
+    nuevo: publicado({ cuerpo: 'Otro texto', editadoPorId: uidDe('supervisor2') }),
+  }),
+  caso('cambiar una publicada la devuelve a revisión', SI, 'supervisor2', 'update', 'capacitaciones/c1', {
+    actual: publicado(),
+    nuevo: contenido({ cuerpo: 'Otro texto', estado: 'en_revision', editadoPorId: uidDe('supervisor2'), aprobadoPorId: uidDe('supervisor2') }),
+  }),
+  caso('supervisor despublica', SI, 'supervisor', 'update', 'capacitaciones/c1', {
+    actual: publicado(),
+    nuevo: publicado({ estado: 'despublicada', visiblePara: [] }),
+  }),
+  caso('externo lee lo publicado para todas', SI, 'externo', 'list', 'capacitaciones/c1', { actual: publicado() }),
+  caso('externo lee lo publicado para su cadena', SI, 'externo', 'list', 'capacitaciones/c1', {
+    actual: publicado({ cadenas: ['copec'], visiblePara: ['copec'] }),
+  }),
+  caso('externo NO lee lo de otra cadena', NO, 'externo', 'list', 'capacitaciones/c1', {
+    actual: publicado({ cadenas: ['shell'], visiblePara: ['shell'] }),
+  }),
+  caso('externo NO lee borradores', NO, 'externo', 'list', 'capacitaciones/c1', { actual: contenido() }),
+  caso('externo NO edita contenido', NO, 'externo', 'update', 'capacitaciones/c1', {
+    actual: publicado(),
+    nuevo: publicado({ titulo: 'x' }),
+  }),
+  caso('externo registra su intento', SI, 'externo', 'create', 'intentosCuestionario/i1', {
+    nuevo: { capacitacionId: 'c1', usuarioId: uidDe('externo'), tiendaId: 'copec-prueba', porcentaje: 80, aprobado: true },
+  }),
+  caso('externo NO registra intento a nombre de otro', NO, 'externo', 'create', 'intentosCuestionario/i1', {
+    nuevo: { capacitacionId: 'c1', usuarioId: uidDe('vendedor'), tiendaId: 'copec-prueba' },
+  }),
+  caso('externo NO cambia su intento', NO, 'externo', 'update', 'intentosCuestionario/i1', {
+    actual: { usuarioId: uidDe('externo'), aprobado: false },
+    nuevo: { usuarioId: uidDe('externo'), aprobado: true },
+  }),
+  caso('externo lee sus intentos', SI, 'externo', 'list', 'intentosCuestionario/i1', { actual: { usuarioId: uidDe('externo') } }),
+  caso('externo NO lee intentos de otros', NO, 'externo', 'list', 'intentosCuestionario/i1', { actual: { usuarioId: uidDe('vendedor') } }),
+  caso('supervisor lee los intentos', SI, 'supervisor', 'list', 'intentosCuestionario/i1', { actual: { usuarioId: uidDe('externo') } }),
+
   // Objetivos (E4)
   caso('externo lee la configuración del objetivo', SI, 'externo', 'get', 'objetivos/actual'),
   caso('vendedor lee la configuración del objetivo', SI, 'vendedor', 'get', 'objetivos/actual'),
@@ -571,6 +662,18 @@ const STORAGE = [
     nuevo: { size: 400 * 1024, contentType: 'image/jpeg' },
   }),
   caso('externo NO sube algo que no es imagen al reporte', NO, 'externo', 'create', `reportes/${uidDe('externo')}/r1/a.pdf`, {
+    storage: true,
+    nuevo: { size: 1000, contentType: 'application/pdf' },
+  }),
+  caso('supervisor sube un PDF a la biblioteca', SI, 'supervisor', 'create', `capacitaciones/${uidDe('supervisor')}/c1/manual.pdf`, {
+    storage: true,
+    nuevo: { size: 2 * MB, contentType: 'application/pdf' },
+  }),
+  caso('NO se sube un video a la biblioteca', NO, 'supervisor', 'create', `capacitaciones/${uidDe('supervisor')}/c1/v.mp4`, {
+    storage: true,
+    nuevo: { size: 2 * MB, contentType: 'video/mp4' },
+  }),
+  caso('NO se sube a la biblioteca de otro', NO, 'externo', 'create', `capacitaciones/${uidDe('supervisor')}/c1/x.pdf`, {
     storage: true,
     nuevo: { size: 1000, contentType: 'application/pdf' },
   }),

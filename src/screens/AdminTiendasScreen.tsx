@@ -12,7 +12,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AdminTiendas'>;
 type Filtro = 'todas' | 'santiago' | 'region';
 
 export default function AdminTiendasScreen({ navigation }: Props) {
-  const { tiendas, vendedoresDisponibles, cargarVendedores, solicitudesAcceso, reportesPorRevisar, incidencias } = useTerrenoStore();
+  const { tiendas, vendedoresDisponibles, cargarVendedores, solicitudesAcceso, reportesPorRevisar, incidencias, capacitaciones, vendedor } =
+    useTerrenoStore();
+  const porAprobar = capacitaciones.filter((c) => c.estado === 'en_revision' && c.editadoPorId !== vendedor.id).length;
   const solicitudesPendientes = solicitudesAcceso.filter((s) => s.estado === 'pendiente').length;
   const [busqueda, setBusqueda] = useState('');
   const [filtro, setFiltro] = useState<Filtro>('todas');
@@ -59,6 +61,10 @@ export default function AdminTiendasScreen({ navigation }: Props) {
         <TextLink title="Gestión de tiendas (indicadores y Excel) →" onPress={() => navigation.navigate('AdminGestion')} />
         <TextLink title="Fotos de exhibidores →" onPress={() => navigation.navigate('AdminGaleria')} />
         <TextLink title="Stock mínimo por producto →" onPress={() => navigation.navigate('AdminProductos')} />
+        <TextLink
+          title={porAprobar ? `Biblioteca y capacitaciones (${porAprobar} por aprobar) →` : 'Biblioteca y capacitaciones →'}
+          onPress={() => navigation.navigate('AdminBiblioteca')}
+        />
         <TextLink title="Ver visitas →" onPress={() => navigation.navigate('AdminVisitas')} />
         <TextLink
           title={reportesPorRevisar.length ? `Reportes de tiendas (${reportesPorRevisar.length} por revisar) →` : 'Reportes de tiendas →'}

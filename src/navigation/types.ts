@@ -34,6 +34,12 @@ export type RootStackParamList = {
   AdminGestion: undefined;
   AdminGaleria: undefined;
   AdminProductos: undefined;
+  // Biblioteca y capacitaciones (E6)
+  AdminBiblioteca: undefined;
+  AdminContenido: { contenidoId?: string };
+  Biblioteca: { seccion: 'capacitaciones' | 'manuales' };
+  Contenido: { contenidoId: string };
+  Cuestionario: { contenidoId: string };
   // Objetivos de las tiendas (E4)
   AdminObjetivos: undefined;
   MisObjetivos: undefined;

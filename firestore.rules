@@ -218,6 +218,56 @@ service cloud.firestore {
       }
     }
 
+    // Biblioteca y capacitaciones (E6, decisiones 2026-12-07): las crean los
+    // supervisores y las publica OTRO supervisor (no quien la editó por última
+    // vez). Publicada = `visiblePara` igual a `cadenas`; en otro estado,
+    // `visiblePara` vacío. Una publicada no se puede cambiar sin volver a
+    // revisión. La persona de tienda ve solo lo publicado para su cadena.
+    function miCadena() {
+      return perfil().tiendaId.split('-')[0];
+    }
+    function contenidoCambia() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'tipo', 'titulo', 'descripcion', 'cuerpo', 'videoUrl', 'archivos', 'cadenas', 'obligatoria', 'cuestionario'
+      ]);
+    }
+    function visibilidadCoherente() {
+      return request.resource.data.estado == 'publicada'
+        ? request.resource.data.visiblePara == request.resource.data.cadenas
+        : request.resource.data.visiblePara.size() == 0;
+    }
+    match /capacitaciones/{contenidoId} {
+      allow read: if esInterno() || (esExterno() && resource.data.visiblePara.hasAny([miCadena(), 'todas']));
+      allow create: if esSupervisor()
+        && request.resource.data.creadoPorId == request.auth.uid
+        && request.resource.data.editadoPorId == request.auth.uid
+        && request.resource.data.estado in ['borrador', 'en_revision']
+        && request.resource.data.visiblePara.size() == 0;
+      allow update: if esSupervisor()
+        && request.resource.data.creadoPorId == resource.data.creadoPorId
+        && request.resource.data.estado in ['borrador', 'en_revision', 'publicada', 'despublicada']
+        && visibilidadCoherente()
+        // Quien cambia el contenido queda como editor, y lo cambiado vuelve a borrador o revisión.
+        && (!contenidoCambia()
+          || (request.resource.data.editadoPorId == request.auth.uid
+            && request.resource.data.estado in ['borrador', 'en_revision']))
+        // Publicar: lo hace alguien distinto del último editor, y queda a su nombre.
+        && (request.resource.data.estado != 'publicada'
+          || resource.data.estado == 'publicada'
+          || (request.auth.uid != resource.data.editadoPorId
+            && request.resource.data.aprobadoPorId == request.auth.uid));
+      allow delete: if esSupervisor();
+    }
+
+    // Intentos de cuestionario (E6): cada persona de tienda crea los suyos;
+    // no se editan. Los internos ven todos (resultados en el panel).
+    match /intentosCuestionario/{intentoId} {
+      allow read: if esInterno() || (esExterno() && resource.data.usuarioId == request.auth.uid);
+      allow create: if esExterno()
+        && request.resource.data.usuarioId == request.auth.uid
+        && request.resource.data.tiendaId == perfil().tiendaId;
+    }
+
     // Configuración del objetivo de las tiendas (E4): la leen todos los que
     // entran (la persona de tienda ve su avance), la cambia un supervisor.
     match /objetivos/{objetivoId} {

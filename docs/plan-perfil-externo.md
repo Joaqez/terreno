@@ -198,6 +198,14 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Cuestionarios: selección única y múltiple, verdadero/falso, con imagen; mínimo de aprobación, máximo de intentos, retroalimentación, obligatoriedad y vigencia. Historial por usuario.
 - Las capacitaciones obligatorias se conectan con los objetivos (E4).
 
+**Estado (2026-12-07): construida, en el canal dev; reglas sin publicar.** Decisiones (D7): crean los **supervisores desde el panel**; publica **otro supervisor** (no el último que lo editó); videos como **link** (YouTube/Drive, no se suben); cuestionarios **sí, corregidos en el celular** (alguien técnico podría ver las respuestas; aceptado mientras no haya premios).
+- Colección `capacitaciones` (`Contenido`: tipo capacitación/manual/ficha/documento, texto, link de video, PDF o imágenes en `capacitaciones/<uid>/...`, cadenas, obligatoria, cuestionario opcional) e `intentosCuestionario` (no se editan; respuestas como `{marcadas}[]` porque Firestore no acepta listas dentro de listas).
+- Estados borrador → en revisión → publicada → despublicada. `visiblePara` = `cadenas` solo si está publicada (vacío si no): es lo que filtra la consulta de la tienda y lo que exigen las reglas. Cambiar el contenido de una publicada la vuelve a revisión.
+- Panel: `AdminBibliotecaScreen` (por estado, "por aprobar" primero; aviso en el Inicio del supervisor) y `AdminContenidoScreen` (editor con cuestionario de selección única, múltiple o verdadero/falso, % mínimo e intentos; Enviar a revisión / Aprobar y publicar / Devolver con comentario / Despublicar; resultados del cuestionario).
+- Tienda: tarjetas "Capacitaciones" y "Manuales" (con "N obligatorias pendientes"), `ContenidoScreen` y `CuestionarioScreen` (resultado al instante con la explicación de cada pregunta; reintentar según el límite).
+- Pruebas: reglas 193 (26 nuevas), cálculos 36 (13 nuevas de cuestionarios).
+- Pendiente: que las obligatorias sean condición del objetivo (E4); vista del vendedor.
+
 ### E7 — Gestión de tiendas en el panel (M)
 - Indicadores en tarjetas: tiendas activas, externos activos, reportes recibidos, aprobados, pendientes y rechazados, cumplimiento semanal por cadena y por vendedor, quiebres por SKU, incidencias abiertas y resueltas, capacitaciones completadas, última actividad por tienda.
 - Filtros: cadena, región, comuna, tienda, vendedor, externo, marca, producto, fechas y estado.

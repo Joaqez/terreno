@@ -209,6 +209,85 @@ export interface ComentarioIncidencia {
   cambioEstado?: EstadoIncidencia;
 }
 
+// ---- Biblioteca y capacitaciones (E6, 2026-12-07) ----
+
+export type TipoContenido = 'capacitacion' | 'manual' | 'ficha' | 'otro';
+/** borrador → en_revision → publicada (la publica OTRO supervisor) → despublicada. */
+export type EstadoContenido = 'borrador' | 'en_revision' | 'publicada' | 'despublicada';
+
+export interface PreguntaCuestionario {
+  texto: string;
+  /** unica = una correcta; multiple = varias; vf = verdadero/falso (opciones fijas). */
+  tipo: 'unica' | 'multiple' | 'vf';
+  opciones: string[];
+  /** Índices de las opciones correctas. */
+  correctas: number[];
+  /** Se muestra después de responder. */
+  explicacion: string;
+}
+
+export interface Cuestionario {
+  preguntas: PreguntaCuestionario[];
+  /** Porcentaje mínimo para aprobar (0–100). */
+  minimoAprobacion: number;
+  /** 0 = sin límite. */
+  maxIntentos: number;
+}
+
+/**
+ * Contenido de la biblioteca (colección `capacitaciones`, E6): manual, ficha
+ * técnica o capacitación con cuestionario opcional. Lo crea un supervisor y lo
+ * publica OTRO (decisión 2026-12-07: el contenido sobre productos regulados se
+ * revisa antes de que lo vean las tiendas). `visiblePara` = cadenas que lo ven
+ * ('todas' o 'copec'/'shell'/'aramco'); solo tiene valores si está publicada.
+ */
+export interface Contenido {
+  id: string;
+  tipo: TipoContenido;
+  titulo: string;
+  descripcion: string;
+  /** Texto del contenido (instrucciones, protocolo, etc.). */
+  cuerpo: string;
+  /** Link a YouTube, Drive u otro (no se suben videos a la app). */
+  videoUrl: string;
+  archivos: { url: string; nombre: string; tipo: 'pdf' | 'imagen' }[];
+  /** A qué cadenas va: ['todas'] o algunas de 'copec' | 'shell' | 'aramco'. */
+  cadenas: string[];
+  /** Igual a `cadenas` si está publicada; vacío si no (las reglas lo exigen). */
+  visiblePara: string[];
+  obligatoria: boolean;
+  cuestionario: Cuestionario | null;
+  estado: EstadoContenido;
+  creadoPorId: string;
+  creadoPorNombre: string;
+  creadoEn: string;
+  /** Último que cambió el contenido: no puede ser quien lo publica. */
+  editadoPorId: string;
+  editadoPorNombre: string;
+  actualizadoEn: string;
+  aprobadoPorId?: string;
+  aprobadoPorNombre?: string;
+  aprobadoEn?: string;
+  /** Si el revisor lo devolvió a borrador, por qué. */
+  comentarioRevision?: string;
+}
+
+/** Un intento de cuestionario (colección `intentosCuestionario`, E6). No se edita. */
+export interface IntentoCuestionario {
+  id: string;
+  capacitacionId: string;
+  usuarioId: string;
+  usuarioNombre: string;
+  tiendaId: string;
+  /** Opciones marcadas por pregunta (objeto y no lista: Firestore no acepta listas dentro de listas). */
+  respuestas: { marcadas: number[] }[];
+  correctas: number;
+  total: number;
+  porcentaje: number;
+  aprobado: boolean;
+  en: string; // ISO
+}
+
 /** Lo que decide un supervisor sobre un reporte (E3, 2026-12-07). Solo aprueban supervisores. */
 export interface RevisionReporte {
   estado: Exclude<EstadoReporte, 'enviado'>;

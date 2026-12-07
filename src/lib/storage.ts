@@ -25,6 +25,30 @@ export async function subirFoto(uriLocal: string, ruta: string): Promise<string>
 }
 
 /**
+ * Elegir un archivo del computador (solo web; biblioteca E6, 2026-12-07).
+ * Devuelve null si se cancela o no es web.
+ */
+export function elegirArchivoWeb(accept: string): Promise<File | null> {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    // Si se cierra el diálogo sin elegir, el navegador no avisa: queda en null al volver el foco.
+    window.addEventListener('focus', () => setTimeout(() => !input.files?.length && resolve(null), 800), { once: true });
+    input.click();
+  });
+}
+
+/** Sube un archivo tal cual (PDF o imagen) y devuelve su URL de descarga. */
+export async function subirArchivo(archivo: Blob, ruta: string, contentType: string): Promise<string> {
+  const referencia = ref(storage, ruta);
+  await uploadBytes(referencia, archivo, { contentType });
+  return getDownloadURL(referencia);
+}
+
+/**
  * En web, expo-image-picker ignora `quality` y entrega la foto original del
  * celular (3–9 MB). Con señal débil eso fallaba al subir (2026-11-23,
  * Santiago: "revisa tu conexión" aunque tenía WhatsApp). Se reduce con un

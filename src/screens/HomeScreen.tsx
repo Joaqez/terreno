@@ -14,6 +14,10 @@ export default function HomeScreen({ navigation }: Props) {
   const { vendedor, jornada, tiendas, visitas, iniciarJornada, solicitudesAcceso, reportesPorRevisar } = useTerrenoStore();
   const solicitudesPendientes = solicitudesAcceso.filter((s) => s.estado === 'pendiente').length;
   const incidencias = useTerrenoStore((s) => s.incidencias);
+  // Contenido de la biblioteca que espera que ESTE supervisor lo apruebe (no lo editó él).
+  const contenidosPorAprobar = useTerrenoStore(
+    (s) => s.capacitaciones.filter((c) => c.estado === 'en_revision' && c.editadoPorId !== s.vendedor.id).length
+  );
   const misTiendas = new Set(tiendas.filter((t) => t.vendedorAsignadoId === vendedor.id).map((t) => t.id));
   const incidenciasMias = incidencias.filter((i) => vendedor.rol === 'supervisor' || misTiendas.has(i.tiendaId));
   // Sin atender = nadie la tomó todavía, o la tienda escribió después de la última respuesta.
@@ -50,6 +54,13 @@ export default function HomeScreen({ navigation }: Props) {
       {vendedor.rol === 'vendedor' && misTiendas.size > 0 && (
         <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminReportes')}>
           <Text style={styles.pieAdmin}>Reportes de mis tiendas</Text>
+        </Pressable>
+      )}
+      {vendedor.rol === 'supervisor' && contenidosPorAprobar > 0 && (
+        <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminBiblioteca')}>
+          <Text style={styles.pieSolicitudes}>
+            {contenidosPorAprobar === 1 ? '1 contenido' : `${contenidosPorAprobar} contenidos`} de la biblioteca por aprobar
+          </Text>
         </Pressable>
       )}
       {vendedor.rol === 'supervisor' && reportesPorRevisar.length > 0 && (

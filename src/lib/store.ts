@@ -11,17 +11,19 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { escribirConCola, guardarCache, leerCache, reintentarPendientes } from './offline';
 import { productosParaTienda } from './catalogo';
 import { ConfigObjetivo, OBJETIVO_POR_DEFECTO } from './objetivos';
 import { BorradorReporte, guardarBorradorReporte, leerBorradorReporte, presenciaDeStock, semanaISO } from './reportes';
 import {
   ComentarioIncidencia,
+  Contenido,
   EstadoIncidencia,
   EventoAuditoria,
   FueraDeRango,
   Incidencia,
+  IntentoCuestionario,
   InventarioTienda,
   ItemChecklist,
   ItemPedido,
@@ -91,6 +93,8 @@ const solicitudesCol = collection(db, 'solicitudesAcceso');
 const auditoriaCol = collection(db, 'auditoria');
 const reportesCol = collection(db, 'reportesTienda');
 const incidenciasCol = collection(db, 'incidencias');
+const capacitacionesCol = collection(db, 'capacitaciones');
+const intentosCol = collection(db, 'intentosCuestionario');
 
 /** Fecha de hoy (YYYY-MM-DD) en hora de Chile. Antes se usaba
  * `toISOString()`, que es UTC: el día cambiaba a las 21:00 (20:00 en
@@ -146,6 +150,8 @@ let unsubReportes: Unsubscribe | null = null;
 let unsubPorRevisar: Unsubscribe | null = null;
 let unsubObjetivo: Unsubscribe | null = null;
 let unsubIncidencias: Unsubscribe | null = null;
+let unsubCapacitaciones: Unsubscribe | null = null;
+let unsubIntentos: Unsubscribe | null = null;
 
 type SetEstado = (parcial: Partial<TerrenoState>) => void;
 
@@ -167,6 +173,10 @@ function detenerEscuchas() {
   unsubObjetivo = null;
   unsubIncidencias?.();
   unsubIncidencias = null;
+  unsubCapacitaciones?.();
+  unsubCapacitaciones = null;
+  unsubIntentos?.();
+  unsubIntentos = null;
   escuchando = null;
 }
 
@@ -227,6 +237,16 @@ function escucharSegunRol(set: SetEstado, rol: RolVendedor, tiendaId?: string) {
 
   if (rol === 'externo') {
     if (!tiendaId) return;
+    // Biblioteca (E6): solo lo publicado para su cadena (la consulta tiene
+    // que pedir exactamente eso o las reglas la rechazan) y sus intentos.
+    const cadena = tiendaId.split('-')[0];
+    unsubCapacitaciones = onSnapshot(
+      query(capacitacionesCol, where('visiblePara', 'array-contains-any', [cadena, 'todas'])),
+      (snap) => set({ capacitaciones: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Contenido) })
+    );
+    unsubIntentos = onSnapshot(query(intentosCol, where('usuarioId', '==', auth.currentUser?.uid ?? '')), (snap) =>
+      set({ misIntentos: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as IntentoCuestionario) })
+    );
     unsubTiendas = onSnapshot(doc(tiendasCol, tiendaId), (snap) => {
       set({ tiendas: snap.exists() ? [{ id: snap.id, ...snap.data() } as Tienda] : [] });
     });
@@ -255,6 +275,17 @@ function escucharSegunRol(set: SetEstado, rol: RolVendedor, tiendaId?: string) {
         .sort((a, b) => a.nombre.localeCompare(b.nombre)),
     });
   });
+}
+
+/** Id para un contenido nuevo de la biblioteca (los archivos se suben bajo ese id). */
+export function nuevoIdContenido() {
+  return doc(capacitacionesCol).id;
+}
+
+/** Intentos de un cuestionario (panel, E6). */
+export async function cargarIntentos(capacitacionId: string): Promise<IntentoCuestionario[]> {
+  const snap = await getDocs(query(intentosCol, where('capacitacionId', '==', capacitacionId)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as IntentoCuestionario).sort((a, b) => b.en.localeCompare(a.en));
 }
 
 /** Id para una incidencia nueva (se genera al abrir el formulario: las fotos se suben bajo ese id). */
@@ -375,6 +406,15 @@ interface TerrenoState {
   /** Catálogo (supervisores): por ahora solo el stock mínimo de cada producto. */
   actualizarProducto: (productoId: string, cambios: Pick<Producto, 'stockMinimo'>) => void;
 
+  // ---- Biblioteca y capacitaciones (E6) ----
+  /** Supervisor: todo. Persona de tienda: lo publicado para su cadena. */
+  capacitaciones: Contenido[];
+  /** Intentos de cuestionario de la persona de tienda. */
+  misIntentos: IntentoCuestionario[];
+  /** Crea o reemplaza un contenido (supervisores). */
+  guardarContenido: (contenido: Contenido) => void;
+  registrarIntento: (capacitacionId: string, respuestas: number[][], resultado: Pick<IntentoCuestionario, 'correctas' | 'total' | 'porcentaje' | 'aprobado'>) => void;
+
   // ---- Objetivos de las tiendas (E4) ----
   configObjetivo: ConfigObjetivo;
   /** Solo supervisores (lo exigen las reglas). */
@@ -472,6 +512,33 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
     escribirConCola('incidencias', incidencia.id, 'update', cambios);
   },
 
+  capacitaciones: [],
+  misIntentos: [],
+
+  guardarContenido: (contenido) => {
+    const { id, ...datos } = contenido;
+    set({ capacitaciones: [...get().capacitaciones.filter((c) => c.id !== id), contenido] });
+    escribirConCola('capacitaciones', id, 'set', datos);
+  },
+
+  registrarIntento: (capacitacionId, respuestas, resultado) => {
+    const { vendedor } = get();
+    const ref = doc(intentosCol);
+    const intento: IntentoCuestionario = {
+      id: ref.id,
+      capacitacionId,
+      usuarioId: vendedor.id,
+      usuarioNombre: vendedor.nombre,
+      tiendaId: vendedor.tiendaId ?? '',
+      respuestas: respuestas.map((marcadas) => ({ marcadas })),
+      ...resultado,
+      en: new Date().toISOString(),
+    };
+    const { id, ...datos } = intento;
+    set({ misIntentos: [...get().misIntentos, intento] });
+    escribirConCola('intentosCuestionario', id, 'set', datos);
+  },
+
   actualizarProducto: (productoId, cambios) => {
     set({ productos: get().productos.map((p) => (p.id === productoId ? { ...p, ...cambios } : p)) });
     // null (no undefined) para "sin mínimo": la cola descarta los undefined.
@@ -522,6 +589,8 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       reportesAdmin: [],
       incidencias: [],
       incidenciasResueltas: [],
+      capacitaciones: [],
+      misIntentos: [],
     });
   },
 
@@ -611,6 +680,11 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
           });
         });
         // Reportes de tiendas esperando revisión (E3): aviso en Inicio y en el panel.
+        // Biblioteca (E6): los supervisores ven todo el contenido, en cualquier estado.
+        unsubCapacitaciones?.();
+        unsubCapacitaciones = onSnapshot(capacitacionesCol, (snap) =>
+          set({ capacitaciones: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Contenido) })
+        );
         unsubPorRevisar = onSnapshot(query(reportesCol, where('estado', '==', 'enviado')), (snap) => {
           set({
             reportesPorRevisar: snap.docs
