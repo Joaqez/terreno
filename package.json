@@ -20,6 +20,7 @@
     "react-native-safe-area-context": "^5.9.1",
     "react-native-screens": "^4.27.0",
     "react-native-web": "^0.21.2",
+    "xlsx": "^0.18.5",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
@@ -27,8 +28,7 @@
     "dotenv": "^16.4.5",
     "dotenv-cli": "^11.0.0",
     "tsx": "^4.19.2",
-    "typescript": "~6.0.3",
-    "xlsx": "^0.18.5"
+    "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",

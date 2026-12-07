@@ -30,6 +30,8 @@ export type RootStackParamList = {
   Incidencias: undefined;
   IncidenciaNueva: undefined;
   IncidenciaDetalle: { incidenciaId: string };
+  // Tablero de gestión de tiendas (E7)
+  AdminGestion: undefined;
   // Objetivos de las tiendas (E4)
   AdminObjetivos: undefined;
   MisObjetivos: undefined;

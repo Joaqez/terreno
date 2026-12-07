@@ -206,6 +206,14 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Exportar a Excel lo filtrado, sin datos personales innecesarios.
 - Si el volumen crece, paginar.
 
+**Estado (2026-12-07): primera parte construida, en el canal dev (no necesita reglas nuevas).**
+- `AdminGestionScreen` ("Gestión de tiendas", primer link de Administración). Participan las tiendas con al menos una persona de tienda activa. Filtros: cadena, período (7 / 30 / 90 días), vendedor asignado, con o sin tiendas `-prueba`.
+- Indicadores: tiendas y personas, cumplimiento semanal (tiendas con reporte aprobado esta semana), reportes del período (aprobados / por revisar / rechazados), incidencias sin resolver (urgentes, resueltas del período), ciclos completados, productos en quiebre.
+- Semáforo por tienda (verde ≤ 7 días desde el último reporte, amarillo 8–14, rojo más o nunca) con avance del objetivo e incidencias; quiebres por producto (del último reporte aprobado de cada tienda: quiebre y reponer de bodega); cumplimiento por cadena y por vendedor.
+- **Exportar a Excel** (web): hojas Tiendas, Reportes (una fila por producto, con EAN), Quiebres por producto e Incidencias, según los filtros; sin correos ni teléfonos. `xlsx` pasó de devDependencies a dependencies. Probado con los datos reales (`calcularIndicadores` + `exportarTablero` desde un script).
+- Cálculos en `src/lib/indicadores.ts` (puros), sobre lo ya cargado: últimos 500 reportes, incidencias abiertas y hasta 300 resueltas.
+- **Queda para una segunda vuelta:** mapa de tiendas (OpenStreetMap), galería de fotos de exhibición, evolución del stock por tienda y comparación entre períodos, ranking de participación, filtros por región/comuna/marca/producto.
+
 ### E8 — Servidor y notificaciones (M) · necesita D8
 - Cloud Functions en `southamerica-west1`: correo (con un proveedor a definir), push web (en iPhone solo con la app agregada a pantalla de inicio), recordatorio semanal de reporte, "tienda sin actividad", corrección de cuestionarios en servidor.
 - Aprovecha para cerrar el pendiente 10 de CLAUDE.md (reporte de visitas por correo).
