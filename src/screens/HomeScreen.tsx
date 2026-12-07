@@ -13,6 +13,11 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 export default function HomeScreen({ navigation }: Props) {
   const { vendedor, jornada, tiendas, visitas, iniciarJornada, solicitudesAcceso, reportesPorRevisar } = useTerrenoStore();
   const solicitudesPendientes = solicitudesAcceso.filter((s) => s.estado === 'pendiente').length;
+  const incidencias = useTerrenoStore((s) => s.incidencias);
+  const misTiendas = new Set(tiendas.filter((t) => t.vendedorAsignadoId === vendedor.id).map((t) => t.id));
+  const incidenciasMias = incidencias.filter((i) => vendedor.rol === 'supervisor' || misTiendas.has(i.tiendaId));
+  // Sin atender = nadie la tomó todavía, o la tienda escribió después de la última respuesta.
+  const porAtender = incidenciasMias.filter((i) => i.estado === 'abierta' || i.ultimoComentario?.deBrandOn === false).length;
 
   const fecha = new Date().toLocaleDateString('es-CL', {
     weekday: 'long',
@@ -28,6 +33,16 @@ export default function HomeScreen({ navigation }: Props) {
         <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminVendedores')}>
           <Text style={styles.pieSolicitudes}>
             {solicitudesPendientes === 1 ? '1 solicitud de acceso' : `${solicitudesPendientes} solicitudes de acceso`} por revisar
+          </Text>
+        </Pressable>
+      )}
+      {/* Incidencias de tiendas (E5): el vendedor ve las de sus tiendas; el supervisor, todas. */}
+      {incidenciasMias.length > 0 && (
+        <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('Incidencias')}>
+          <Text style={porAtender ? styles.pieSolicitudes : styles.pieAdmin}>
+            {porAtender
+              ? `${porAtender} ${porAtender === 1 ? 'problema de tienda' : 'problemas de tiendas'} sin atender`
+              : `Problemas de tiendas en gestión (${incidenciasMias.length})`}
           </Text>
         </Pressable>
       )}

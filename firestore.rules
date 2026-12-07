@@ -170,6 +170,54 @@ service cloud.firestore {
       allow delete: if esSupervisor();
     }
 
+    // Incidencias (E5): la persona de tienda las abre para su tienda; las
+    // atienden los supervisores y el vendedor asignado a esa tienda
+    // (decisión 2026-12-07). Estados: abierta, en_gestion, resuelta.
+    function esVendedorDeTienda(tiendaId) {
+      return esInterno()
+        && get(/databases/$(database)/documents/tiendas/$(tiendaId)).data.get('vendedorAsignadoId', '') == request.auth.uid;
+    }
+    match /incidencias/{incidenciaId} {
+      // Internos leen todas (la app del vendedor filtra las de sus tiendas);
+      // la tienda, solo las suyas (su consulta filtra por tiendaId).
+      allow read: if esInterno() || (esExterno() && resource.data.tiendaId == perfil().tiendaId);
+      allow create: if esMiTienda(request.resource.data.tiendaId)
+        && request.resource.data.autorId == request.auth.uid
+        && request.resource.data.estado == 'abierta'
+        && request.resource.data.prioridad in ['normal', 'urgente']
+        && request.resource.data.descripcion is string
+        && request.resource.data.descripcion.size() > 0
+        && request.resource.data.keys().hasOnly([
+          'codigo', 'tiendaId', 'autorId', 'autorNombre', 'categoria', 'descripcion', 'prioridad',
+          'fotos', 'estado', 'creadaEn', 'actualizadaEn'
+        ]);
+      // Brand On: cambia el estado y deja el último mensaje. La tienda: deja
+      // mensajes y puede reabrir una resuelta. Nadie cambia lo que se reportó.
+      allow update: if request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['estado', 'actualizadaEn', 'resueltaEn', 'ultimoComentario'])
+        && request.resource.data.estado in ['abierta', 'en_gestion', 'resuelta']
+        && (esSupervisor()
+          || esVendedorDeTienda(resource.data.tiendaId)
+          || (esMiTienda(resource.data.tiendaId)
+            && (request.resource.data.estado == resource.data.estado
+              || (resource.data.estado == 'resuelta' && request.resource.data.estado == 'abierta'))));
+      allow delete: if esSupervisor();
+
+      // Conversación: la leen y escriben quienes pueden ver la incidencia.
+      // Cada mensaje va a nombre de quien lo escribe y no se edita.
+      match /comentarios/{comentarioId} {
+        function incidencia() {
+          return get(/databases/$(database)/documents/incidencias/$(incidenciaId)).data;
+        }
+        allow read: if esInterno() || esMiTienda(incidencia().tiendaId);
+        allow create: if request.resource.data.autorId == request.auth.uid
+          && request.resource.data.texto is string
+          && (esSupervisor()
+            || esVendedorDeTienda(incidencia().tiendaId)
+            || (esMiTienda(incidencia().tiendaId) && request.resource.data.deBrandOn == false));
+      }
+    }
+
     // Configuración del objetivo de las tiendas (E4): la leen todos los que
     // entran (la persona de tienda ve su avance), la cambia un supervisor.
     match /objetivos/{objetivoId} {

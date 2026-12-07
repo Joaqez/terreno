@@ -158,6 +158,56 @@ export interface ReporteTienda {
   historial?: RevisionReporte[];
 }
 
+export type EstadoIncidencia = 'abierta' | 'en_gestion' | 'resuelta';
+
+export const CATEGORIAS_INCIDENCIA = [
+  'Quiebre de stock',
+  'Problema del exhibidor',
+  'Falla de iluminación',
+  'Producto defectuoso',
+  'Falta material informativo',
+  'Problema de reposición',
+  'Otro',
+] as const;
+
+/**
+ * Incidencia (colección `incidencias`, E5 2026-12-07): un problema que
+ * reporta una persona de tienda en cualquier momento, aparte de los reportes
+ * y sin límite. La atienden los supervisores y el vendedor asignado a la
+ * tienda. Estados: abierta → en gestión → resuelta (la tienda puede
+ * reabrirla). La conversación va en la subcolección `comentarios`.
+ */
+export interface Incidencia {
+  id: string;
+  /** Número para nombrarla por teléfono o WhatsApp, ej. "251207-K3F9". */
+  codigo: string;
+  tiendaId: string;
+  autorId: string;
+  autorNombre: string;
+  categoria: string;
+  descripcion: string;
+  prioridad: 'normal' | 'urgente';
+  fotos: { url: string; tomadaEn: string }[];
+  estado: EstadoIncidencia;
+  creadaEn: string; // ISO
+  actualizadaEn: string; // ISO
+  resueltaEn?: string; // ISO
+  /** Último mensaje, para mostrar "te respondieron" sin leer la conversación. */
+  ultimoComentario?: { texto: string; autorNombre: string; deBrandOn: boolean; en: string };
+}
+
+export interface ComentarioIncidencia {
+  id: string;
+  autorId: string;
+  autorNombre: string;
+  /** true = lo escribió alguien de Brand On (supervisor o vendedor). */
+  deBrandOn: boolean;
+  texto: string;
+  en: string; // ISO
+  /** Si el comentario acompañó un cambio de estado. */
+  cambioEstado?: EstadoIncidencia;
+}
+
 /** Lo que decide un supervisor sobre un reporte (E3, 2026-12-07). Solo aprueban supervisores. */
 export interface RevisionReporte {
   estado: Exclude<EstadoReporte, 'enviado'>;

@@ -55,14 +55,22 @@ function mocks(usuario) {
 }
 
 /** usuario: clave de USUARIOS o null (sin sesión). */
-function caso(nombre, esperado, usuario, metodo, ruta, { nuevo, actual, storage } = {}) {
+/** docs: { 'tiendas/x': {...datos} } — documentos que las reglas leen con get(). */
+function caso(nombre, esperado, usuario, metodo, ruta, { nuevo, actual, storage, docs = {} } = {}) {
   const request = {
     auth: usuario ? { uid: uidDe(usuario), token: { email: correoDe(usuario) } } : null,
     path: storage ? `/b/${BUCKET}/o/${ruta}` : `${DOCS}/${ruta}`,
     method: metodo,
   };
   if (nuevo) request.resource = storage ? nuevo : { data: nuevo };
-  const tc = { expectation: esperado ? 'ALLOW' : 'DENY', request, functionMocks: mocks(usuario) };
+  const extra = Object.entries(docs).map(([r, data]) => ({
+    function: 'get',
+    args: [{ exactValue: `${DOCS}/${r}` }],
+    result: { value: { data } },
+  }));
+  // Los documentos del caso reemplazan a los por defecto con la misma ruta.
+  const base = mocks(usuario).filter((m) => !extra.some((e) => e.args[0].exactValue === m.args[0].exactValue && e.function === m.function));
+  const tc = { expectation: esperado ? 'ALLOW' : 'DENY', request, functionMocks: [...base, ...extra] };
   if (actual) tc.resource = { data: actual };
   return { nombre, tc };
 }
@@ -92,6 +100,28 @@ const reporte = (extra = {}) => ({
   observaciones: '',
   estado: 'enviado',
   version: 1,
+  ...extra,
+});
+const incidencia = (extra = {}) => ({
+  codigo: '261207-ABCD',
+  tiendaId: 'copec-prueba',
+  autorId: uidDe('externo'),
+  autorNombre: 'Externo',
+  categoria: 'Falla de iluminación',
+  descripcion: 'No prende la luz',
+  prioridad: 'normal',
+  fotos: [],
+  estado: 'abierta',
+  creadaEn: '2026-12-07T14:00:00Z',
+  actualizadaEn: '2026-12-07T14:00:00Z',
+  ...extra,
+});
+const comentario = (u, extra = {}) => ({
+  autorId: uidDe(u),
+  autorNombre: u,
+  deBrandOn: u !== 'externo',
+  texto: 'Mensaje',
+  en: '2026-12-07T15:00:00Z',
   ...extra,
 });
 const REVISION = (estado) => ({
@@ -226,6 +256,92 @@ const FIRESTORE = [
     nuevo: reporte({ estado: 'aprobado' }),
   }),
   caso('externo NO borra reportes', NO, 'externo', 'delete', 'reportesTienda/r1', { actual: reporte() }),
+
+  // Incidencias (E5)
+  caso('externo abre incidencia de su tienda', SI, 'externo', 'create', 'incidencias/i1', { nuevo: incidencia() }),
+  caso('externo NO abre incidencia de otra tienda', NO, 'externo', 'create', 'incidencias/i1', {
+    nuevo: incidencia({ tiendaId: 'copec-60512' }),
+  }),
+  caso('externo NO abre incidencia ya resuelta', NO, 'externo', 'create', 'incidencias/i1', { nuevo: incidencia({ estado: 'resuelta' }) }),
+  caso('externo NO abre incidencia sin descripción', NO, 'externo', 'create', 'incidencias/i1', { nuevo: incidencia({ descripcion: '' }) }),
+  caso('externo NO agrega campos a la incidencia', NO, 'externo', 'create', 'incidencias/i1', {
+    nuevo: incidencia({ asignadoA: 'x' }),
+  }),
+  caso('externo lista las incidencias de su tienda', SI, 'externo', 'list', 'incidencias/i1', { actual: incidencia() }),
+  caso('externo NO lee incidencias de otra tienda', NO, 'externo', 'list', 'incidencias/i1', {
+    actual: incidencia({ tiendaId: 'copec-60512' }),
+  }),
+  caso('vendedor lista incidencias', SI, 'vendedor', 'list', 'incidencias/i1', { actual: incidencia() }),
+  caso('cuenta sin perfil NO lee incidencias', NO, 'sinPerfil', 'list', 'incidencias/i1', { actual: incidencia() }),
+  caso('externo deja un mensaje (último comentario)', SI, 'externo', 'update', 'incidencias/i1', {
+    actual: incidencia(),
+    nuevo: incidencia({ actualizadaEn: '2026-12-07T15:00:00Z', ultimoComentario: { texto: 'hola', deBrandOn: false } }),
+  }),
+  caso('externo NO se pone "en gestión"', NO, 'externo', 'update', 'incidencias/i1', {
+    actual: incidencia(),
+    nuevo: incidencia({ estado: 'en_gestion' }),
+  }),
+  caso('externo NO marca resuelta', NO, 'externo', 'update', 'incidencias/i1', {
+    actual: incidencia(),
+    nuevo: incidencia({ estado: 'resuelta' }),
+  }),
+  caso('externo reabre una resuelta', SI, 'externo', 'update', 'incidencias/i1', {
+    actual: incidencia({ estado: 'resuelta' }),
+    nuevo: incidencia({ estado: 'abierta' }),
+  }),
+  caso('externo NO cambia lo que reportó', NO, 'externo', 'update', 'incidencias/i1', {
+    actual: incidencia(),
+    nuevo: incidencia({ descripcion: 'otra cosa' }),
+  }),
+  caso('vendedor asignado la pone en gestión', SI, 'vendedor', 'update', 'incidencias/i1', {
+    actual: incidencia(),
+    nuevo: incidencia({ estado: 'en_gestion' }),
+    docs: { 'tiendas/copec-prueba': TIENDA_EXTERNO },
+  }),
+  caso('vendedor NO asignado NO la cambia', NO, 'vendedor', 'update', 'incidencias/i1', {
+    actual: incidencia(),
+    nuevo: incidencia({ estado: 'en_gestion' }),
+    docs: { 'tiendas/copec-prueba': { ...TIENDA_EXTERNO, vendedorAsignadoId: 'otro' } },
+  }),
+  caso('supervisor la marca resuelta', SI, 'supervisor', 'update', 'incidencias/i1', {
+    actual: incidencia(),
+    nuevo: incidencia({ estado: 'resuelta', resueltaEn: '2026-12-07T16:00:00Z' }),
+  }),
+  caso('supervisor NO pone un estado inventado', NO, 'supervisor', 'update', 'incidencias/i1', {
+    actual: incidencia(),
+    nuevo: incidencia({ estado: 'cerrada' }),
+  }),
+  caso('externo comenta en su incidencia', SI, 'externo', 'create', 'incidencias/i1/comentarios/c1', {
+    nuevo: comentario('externo'),
+    docs: { 'incidencias/i1': incidencia() },
+  }),
+  caso('externo NO comenta como Brand On', NO, 'externo', 'create', 'incidencias/i1/comentarios/c1', {
+    nuevo: comentario('externo', { deBrandOn: true }),
+    docs: { 'incidencias/i1': incidencia() },
+  }),
+  caso('externo NO comenta a nombre de otro', NO, 'externo', 'create', 'incidencias/i1/comentarios/c1', {
+    nuevo: comentario('externo', { autorId: uidDe('vendedor') }),
+    docs: { 'incidencias/i1': incidencia() },
+  }),
+  caso('externo NO comenta en incidencia de otra tienda', NO, 'externo', 'create', 'incidencias/i1/comentarios/c1', {
+    nuevo: comentario('externo'),
+    docs: { 'incidencias/i1': incidencia({ tiendaId: 'copec-60512' }) },
+  }),
+  caso('externo lee la conversación de su incidencia', SI, 'externo', 'list', 'incidencias/i1/comentarios/c1', {
+    docs: { 'incidencias/i1': incidencia() },
+  }),
+  caso('externo NO lee conversación de otra tienda', NO, 'externo', 'list', 'incidencias/i1/comentarios/c1', {
+    docs: { 'incidencias/i1': incidencia({ tiendaId: 'copec-60512' }) },
+  }),
+  caso('vendedor asignado responde', SI, 'vendedor', 'create', 'incidencias/i1/comentarios/c1', {
+    nuevo: comentario('vendedor', { deBrandOn: true }),
+    docs: { 'incidencias/i1': incidencia(), 'tiendas/copec-prueba': TIENDA_EXTERNO },
+  }),
+  caso('nadie edita un mensaje', NO, 'supervisor', 'update', 'incidencias/i1/comentarios/c1', {
+    actual: comentario('supervisor'),
+    nuevo: comentario('supervisor', { texto: 'cambiado' }),
+    docs: { 'incidencias/i1': incidencia() },
+  }),
 
   // Objetivos (E4)
   caso('externo lee la configuración del objetivo', SI, 'externo', 'get', 'objetivos/actual'),
@@ -430,6 +546,14 @@ const STORAGE = [
     nuevo: { size: 400 * 1024, contentType: 'image/jpeg' },
   }),
   caso('externo lee su foto de reporte', SI, 'externo', 'get', `reportes/${uidDe('externo')}/r1/1.jpg`, { storage: true }),
+  caso('externo sube foto de una incidencia', SI, 'externo', 'create', `incidencias/${uidDe('externo')}/i1/1.jpg`, {
+    storage: true,
+    nuevo: { size: 400 * 1024, contentType: 'image/jpeg' },
+  }),
+  caso('externo NO sube incidencias en la carpeta de otro', NO, 'externo', 'create', `incidencias/${uidDe('vendedor')}/i1/1.jpg`, {
+    storage: true,
+    nuevo: { size: 400 * 1024, contentType: 'image/jpeg' },
+  }),
   caso('externo NO sube en la carpeta de otro', NO, 'externo', 'create', `reportes/${uidDe('vendedor')}/r1/1.jpg`, {
     storage: true,
     nuevo: { size: 400 * 1024, contentType: 'image/jpeg' },

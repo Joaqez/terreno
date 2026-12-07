@@ -6,6 +6,7 @@ import InventarioResumen from '../components/InventarioResumen';
 import JefeTiendaModal from '../components/JefeTiendaModal';
 import VisitaFila, { formatearFecha, formatearHora } from '../components/VisitaFila';
 import { FilaReporte } from './AdminReportesScreen';
+import { FilaIncidencia } from './IncidenciasScreen';
 import TarjetaObjetivo from '../components/TarjetaObjetivo';
 import { calcularAvance } from '../lib/objetivos';
 import { semanaISO } from '../lib/reportes';
@@ -30,6 +31,7 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
     reportesAdmin,
     cargarReportesAdmin,
     configObjetivo,
+    incidencias,
   } = useTerrenoStore();
   const tienda = tiendas.find((t) => t.id === tiendaId);
   const [mostrarSelector, setMostrarSelector] = React.useState(false);
@@ -73,6 +75,7 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
   const asignado = vendedoresDisponibles.find((v) => v.id === tienda.vendedorAsignadoId);
   const personasTienda = vendedoresDisponibles.filter((v) => v.rol === 'externo' && v.tiendaId === tienda.id);
   const reportesDeTienda = reportesAdmin.filter((r) => r.tiendaId === tienda.id);
+  const incidenciasTienda = incidencias.filter((i) => i.tiendaId === tienda.id);
 
   return (
     <Screen>
@@ -213,6 +216,21 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
             avance={calcularAvance(reportesDeTienda, configObjetivo, semanaISO(fechaHoyChile()))}
             reconocimiento={configObjetivo.reconocimiento}
           />
+        ) : null}
+
+        {/* Incidencias sin resolver de la tienda (E5). */}
+        {incidenciasTienda.length ? (
+          <>
+            <Text style={styles.etiqueta}>Incidencias sin resolver ({incidenciasTienda.length})</Text>
+            {incidenciasTienda.map((i) => (
+              <FilaIncidencia
+                key={i.id}
+                incidencia={i}
+                esExterno={false}
+                onPress={() => navigation.navigate('IncidenciaDetalle', { incidenciaId: i.id })}
+              />
+            ))}
+          </>
         ) : null}
 
         {/* Reportes de las personas de la tienda (E3). */}

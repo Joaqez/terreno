@@ -17,8 +17,11 @@ import { productosParaTienda } from './catalogo';
 import { ConfigObjetivo, OBJETIVO_POR_DEFECTO } from './objetivos';
 import { BorradorReporte, guardarBorradorReporte, leerBorradorReporte, presenciaDeStock, semanaISO } from './reportes';
 import {
+  ComentarioIncidencia,
+  EstadoIncidencia,
   EventoAuditoria,
   FueraDeRango,
+  Incidencia,
   InventarioTienda,
   ItemChecklist,
   ItemPedido,
@@ -87,6 +90,7 @@ const preguntasCol = collection(db, 'preguntasMantencion');
 const solicitudesCol = collection(db, 'solicitudesAcceso');
 const auditoriaCol = collection(db, 'auditoria');
 const reportesCol = collection(db, 'reportesTienda');
+const incidenciasCol = collection(db, 'incidencias');
 
 /** Fecha de hoy (YYYY-MM-DD) en hora de Chile. Antes se usaba
  * `toISOString()`, que es UTC: el día cambiaba a las 21:00 (20:00 en
@@ -141,6 +145,7 @@ let unsubSolicitudes: Unsubscribe | null = null;
 let unsubReportes: Unsubscribe | null = null;
 let unsubPorRevisar: Unsubscribe | null = null;
 let unsubObjetivo: Unsubscribe | null = null;
+let unsubIncidencias: Unsubscribe | null = null;
 
 type SetEstado = (parcial: Partial<TerrenoState>) => void;
 
@@ -160,6 +165,8 @@ function detenerEscuchas() {
   unsubReportes = null;
   unsubObjetivo?.();
   unsubObjetivo = null;
+  unsubIncidencias?.();
+  unsubIncidencias = null;
   escuchando = null;
 }
 
@@ -197,6 +204,22 @@ function escucharSegunRol(set: SetEstado, rol: RolVendedor, tiendaId?: string) {
     });
   });
 
+  // Incidencias (E5): la tienda ve todas las suyas; Brand On, las que no
+  // están resueltas (las resueltas se cargan aparte, al pedirlas). La
+  // consulta del externo tiene que filtrar por su tienda o las reglas la rechazan.
+  unsubIncidencias = onSnapshot(
+    rol === 'externo'
+      ? query(incidenciasCol, where('tiendaId', '==', tiendaId ?? ''))
+      : query(incidenciasCol, where('estado', 'in', ['abierta', 'en_gestion'])),
+    (snap) => {
+      set({
+        incidencias: snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as Incidencia)
+          .sort((a, b) => b.actualizadaEn.localeCompare(a.actualizadaEn)),
+      });
+    }
+  );
+
   // Configuración del objetivo de las tiendas (E4). Sin documento = valores por defecto.
   unsubObjetivo = onSnapshot(doc(db, 'objetivos', 'actual'), (snap) => {
     set({ configObjetivo: { ...OBJETIVO_POR_DEFECTO, ...(snap.data() as Partial<ConfigObjetivo> | undefined) } });
@@ -232,6 +255,11 @@ function escucharSegunRol(set: SetEstado, rol: RolVendedor, tiendaId?: string) {
         .sort((a, b) => a.nombre.localeCompare(b.nombre)),
     });
   });
+}
+
+/** Id para una incidencia nueva (se genera al abrir el formulario: las fotos se suben bajo ese id). */
+export function nuevoIdIncidencia() {
+  return doc(incidenciasCol).id;
 }
 
 /** Perfil de otra cuenta. El externo la usa para leer a su ejecutivo (el
@@ -334,6 +362,16 @@ interface TerrenoState {
   cargarReportesAdmin: () => Promise<void>;
   revisarReporte: (reporte: ReporteTienda, estado: RevisionReporte['estado'], motivo: string) => void;
 
+  // ---- Incidencias (E5) ----
+  /** Tienda: todas las suyas. Brand On: las abiertas y en gestión (de todas las tiendas). */
+  incidencias: Incidencia[];
+  /** Resueltas (Brand On), se cargan al pedirlas. */
+  incidenciasResueltas: Incidencia[];
+  cargarIncidenciasResueltas: () => Promise<void>;
+  crearIncidencia: (datos: Pick<Incidencia, 'categoria' | 'descripcion' | 'prioridad' | 'fotos'> & { id: string }) => Incidencia | null;
+  /** Agrega un mensaje y, si se indica, cambia el estado. */
+  comentarIncidencia: (incidencia: Incidencia, texto: string, nuevoEstado?: EstadoIncidencia) => void;
+
   // ---- Objetivos de las tiendas (E4) ----
   configObjetivo: ConfigObjetivo;
   /** Solo supervisores (lo exigen las reglas). */
@@ -362,6 +400,74 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
   reportesAdmin: [],
   cargandoReportesAdmin: false,
   configObjetivo: OBJETIVO_POR_DEFECTO,
+  incidencias: [],
+  incidenciasResueltas: [],
+
+  cargarIncidenciasResueltas: async () => {
+    // Sin orderBy (evita crear un índice compuesto): se ordena acá.
+    const snap = await getDocs(query(incidenciasCol, where('estado', '==', 'resuelta'), limit(300)));
+    set({
+      incidenciasResueltas: snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as Incidencia)
+        .sort((a, b) => b.actualizadaEn.localeCompare(a.actualizadaEn)),
+    });
+  },
+
+  crearIncidencia: (datos) => {
+    const { vendedor } = get();
+    if (!vendedor.tiendaId) return null;
+    const ahora = new Date().toISOString();
+    const fecha = fechaHoyChile().slice(2).replace(/-/g, '');
+    const incidencia: Incidencia = {
+      id: datos.id,
+      codigo: `${fecha}-${datos.id.slice(0, 4).toUpperCase()}`,
+      tiendaId: vendedor.tiendaId,
+      autorId: vendedor.id,
+      autorNombre: vendedor.nombre,
+      categoria: datos.categoria,
+      descripcion: datos.descripcion.trim(),
+      prioridad: datos.prioridad,
+      fotos: datos.fotos,
+      estado: 'abierta',
+      creadaEn: ahora,
+      actualizadaEn: ahora,
+    };
+    const { id, ...resto } = incidencia;
+    set({ incidencias: [incidencia, ...get().incidencias.filter((i) => i.id !== id)] });
+    escribirConCola('incidencias', id, 'set', resto);
+    return incidencia;
+  },
+
+  comentarIncidencia: (incidencia, texto, nuevoEstado) => {
+    const { vendedor } = get();
+    const ahora = new Date().toISOString();
+    const deBrandOn = vendedor.rol !== 'externo';
+    const autorNombre = deBrandOn
+      ? nombreVisible(get().vendedoresDisponibles.find((v) => v.id === vendedor.id) ?? vendedor)
+      : vendedor.nombre;
+    const limpio = texto.trim();
+    const comentarioRef = doc(collection(db, 'incidencias', incidencia.id, 'comentarios'));
+    const comentario: Omit<ComentarioIncidencia, 'id'> = {
+      autorId: vendedor.id,
+      autorNombre,
+      deBrandOn,
+      texto: limpio,
+      en: ahora,
+      ...(nuevoEstado && nuevoEstado !== incidencia.estado ? { cambioEstado: nuevoEstado } : {}),
+    };
+    const cambios: Partial<Incidencia> = {
+      actualizadaEn: ahora,
+      ...(limpio ? { ultimoComentario: { texto: limpio, autorNombre, deBrandOn, en: ahora } } : {}),
+      ...(nuevoEstado ? { estado: nuevoEstado } : {}),
+      ...(nuevoEstado === 'resuelta' ? { resueltaEn: ahora } : {}),
+    };
+    const aplicar = (lista: Incidencia[]) => lista.map((i) => (i.id === incidencia.id ? { ...i, ...cambios } : i));
+    set({ incidencias: aplicar(get().incidencias), incidenciasResueltas: aplicar(get().incidenciasResueltas) });
+    if (limpio || comentario.cambioEstado) {
+      escribirConCola(`incidencias/${incidencia.id}/comentarios`, comentarioRef.id, 'set', comentario);
+    }
+    escribirConCola('incidencias', incidencia.id, 'update', cambios);
+  },
 
   guardarConfigObjetivo: (cambios) => {
     const configObjetivo = { ...get().configObjetivo, ...cambios };
@@ -405,6 +511,8 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       borradorReporte: null,
       reportesPorRevisar: [],
       reportesAdmin: [],
+      incidencias: [],
+      incidenciasResueltas: [],
     });
   },
 

@@ -187,6 +187,12 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - El externo crea (categoría, descripción, prioridad, fotos) sin límite. Se asigna al vendedor de la tienda. Tiene estados abierto → asignado → en revisión → en proceso → resuelto → cerrado, y comentarios en ambos sentidos.
 - Panel con listado y filtros. Notificación dentro de la app en cada cambio.
 
+**Estado (2026-12-07): construida, en el canal dev; reglas sin publicar.** Decisiones del usuario: las atienden **los supervisores y el vendedor asignado** a la tienda; estados **Abierta / En gestión / Resuelta** (no los 6 de arriba); la tienda puede reabrir.
+- Colección `incidencias` (código legible `AAMMDD-XXXX` en vez de correlativo: no necesita contador ni transacción, funciona sin señal) + subcolección `comentarios` (no se editan). El "asignado" no se guarda: es el vendedor asignado a la tienda en ese momento (las reglas lo leen de la tienda).
+- Tienda: "Reportar un problema" (tipo, qué pasa, normal/urgente, hasta 3 fotos en `incidencias/<uid>/...`), lista con "Te respondieron", detalle con conversación y "No quedó resuelto: reabrir".
+- Brand On: `IncidenciasScreen` ("Por atender" / "Resueltas"; urgentes primero; el vendedor ve las de sus tiendas, el supervisor todas), detalle con mensajes y "Tomarla" / "Marcar resuelta" / "Reabrir". Aviso en el Inicio ("N problemas de tiendas sin atender" = abiertas o con mensaje nuevo de la tienda), link en Administración y lista en la ficha de tienda.
+- Reglas: 165 pruebas (28 nuevas). Nadie cambia lo reportado; la tienda no puede poner "en gestión" ni "resuelta"; un vendedor no asignado no la cambia.
+
 ### E6 — Biblioteca y capacitaciones (L) · necesita D7
 - Editor en el panel: contenido (PDF, video, imagen, texto), segmentación, flujo de aprobación para contenido regulado y publicar/despublicar.
 - Cuestionarios: selección única y múltiple, verdadero/falso, con imagen; mínimo de aprobación, máximo de intentos, retroalimentación, obligatoriedad y vigencia. Historial por usuario.

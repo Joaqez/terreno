@@ -25,7 +25,7 @@ const NOMBRE_CADENA = { copec: 'Copec', shell: 'Shell', aramco: 'Aramco', otra: 
 /** Sin `listo` = todavía no existe (se muestra "Pronto"). */
 const MODULOS: { clave: string; icono: keyof typeof Ionicons.glyphMap; titulo: string; detalle: string; listo?: boolean }[] = [
   { clave: 'reporte', icono: 'clipboard-outline', titulo: 'Hacer reporte', detalle: 'Stock y estado del exhibidor', listo: true },
-  { clave: 'problema', icono: 'alert-circle-outline', titulo: 'Reportar un problema', detalle: 'Exhibidor, luces, productos' },
+  { clave: 'problema', icono: 'alert-circle-outline', titulo: 'Reportar un problema', detalle: 'Exhibidor, luces, productos', listo: true },
   { clave: 'objetivos', icono: 'trophy-outline', titulo: 'Mis objetivos', detalle: 'Tu avance del ciclo', listo: true },
   { clave: 'capacitaciones', icono: 'school-outline', titulo: 'Capacitaciones', detalle: 'Cursos y cuestionarios' },
   { clave: 'manuales', icono: 'document-text-outline', titulo: 'Manuales', detalle: 'Fichas y documentos' },
@@ -39,15 +39,19 @@ const MODULOS: { clave: string; icono: keyof typeof Ionicons.glyphMap; titulo: s
  * etapas siguientes; por ahora se muestran como "Pronto".
  */
 export default function ExternoInicioScreen({ navigation }: Props) {
-  const { vendedor, tiendas, productos, reportesTienda, borradorReporte, iniciarReporte } = useTerrenoStore();
+  const { vendedor, tiendas, productos, reportesTienda, borradorReporte, iniciarReporte, incidencias } = useTerrenoStore();
   const configObjetivo = useTerrenoStore((s) => s.configObjetivo);
   const avance = calcularAvance(reportesTienda, configObjetivo, semanaISO(fechaHoyChile()));
   const ultimo = reportesTienda[0];
+  // Incidencias (E5): sin resolver, y en cuántas el último mensaje es de Brand On.
+  const abiertas = incidencias.filter((i) => i.estado !== 'resuelta').length;
+  const respondidas = incidencias.filter((i) => i.estado !== 'resuelta' && i.ultimoComentario?.deBrandOn).length;
   const porCorregir = reportesTienda.filter((r) => r.estado === 'requiere_correccion' && r.autorId === vendedor.id).length;
 
   function abrirModulo(clave: string) {
     if (clave === 'historial') return navigation.navigate('MisReportes');
     if (clave === 'objetivos') return navigation.navigate('MisObjetivos');
+    if (clave === 'problema') return navigation.navigate('Incidencias');
     if (clave === 'reporte') {
       // Retoma el reporte a medias si hay uno; si no, empieza uno nuevo.
       if (!borradorReporte) iniciarReporte();
@@ -122,7 +126,14 @@ export default function ExternoInicioScreen({ navigation }: Props) {
           {MODULOS.map((m) => {
             const listo = m.listo && (m.clave !== 'reporte' || (tienda && productos.length > 0));
             const titulo = m.clave === 'reporte' && borradorReporte ? (borradorReporte.corrigiendo ? 'Seguir corrección' : 'Seguir reporte') : m.titulo;
-            const detalle = m.clave === 'reporte' && borradorReporte ? 'Tienes uno a medias' : m.detalle;
+            const detalle =
+              m.clave === 'reporte' && borradorReporte
+                ? 'Tienes uno a medias'
+                : m.clave === 'problema' && respondidas
+                  ? respondidas === 1 ? 'Te respondieron' : `Te respondieron en ${respondidas}`
+                  : m.clave === 'problema' && abiertas
+                    ? `${abiertas} sin resolver`
+                    : m.detalle;
             return (
               <Pressable
                 key={m.clave}

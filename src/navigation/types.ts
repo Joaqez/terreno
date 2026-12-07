@@ -26,6 +26,10 @@ export type RootStackParamList = {
   // Panel: reportes de las personas de tienda (E3)
   AdminReportes: undefined;
   AdminReporteDetalle: { reporteId: string };
+  // Incidencias (E5): las usan la tienda y Brand On
+  Incidencias: undefined;
+  IncidenciaNueva: undefined;
+  IncidenciaDetalle: { incidenciaId: string };
   // Objetivos de las tiendas (E4)
   AdminObjetivos: undefined;
   MisObjetivos: undefined;
