@@ -283,8 +283,12 @@ consulta.
   actualiza `ultimoInventario`. Las fotos solo se suben a la carpeta de la
   jornada propia. **Las reglas se despliegan desde el repo** con `npm run
   deploy:reglas` (corre antes `npm run probar:reglas`, que las evalúa sin
-  desplegarlas contra la API de Firebase Rules); ya no se pegan en la
-  consola. Si una pantalla nueva lee o escribe algo nuevo, hay que agregarlo
+  desplegarlas contra la API de Firebase Rules, y publica con
+  `scripts/desplegarReglas.js` — no con `firebase deploy`, que falla con 403
+  por permisos de la cuenta de servicio); ya no se pegan en la consola.
+  Reversión: `node scripts/desplegarReglas.js --revertir <idFirestore>
+  <idStorage>` (ids de versiones anteriores en docs/plan-perfil-externo.md,
+  E0). Si una pantalla nueva lee o escribe algo nuevo, hay que agregarlo
   a las reglas y a `scripts/probarReglas.js`, o fallará con
   "permission-denied". Los scripts de `scripts/` entran con la cuenta
   `SEED_EMAIL` del `.env`, que tiene que ser supervisor.

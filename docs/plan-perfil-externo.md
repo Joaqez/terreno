@@ -118,11 +118,11 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - **Listo cuando** una cuenta externa de prueba no pueda leer `tiendas` completas, ni `visitas`, ni otra tienda, ni cambiarse el rol (probado con un script que intente cada cosa), y el flujo completo de Benjamín y Santi siga funcionando en dev.
 - **Reversión:** volver a desplegar las reglas anteriores (están en git).
 
-**Estado (2026-12-07):**
-- Hecho, sin desplegar: `firestore.rules`, `storage.rules` (compilan en Firebase), `scripts/probarReglas.js` con 75 casos, `npm run probar:reglas` / `deploy:reglas`, y la app ya no crea el perfil sola (pantalla "Tu cuenta no está habilitada"). La app nueva está en el canal dev.
-- Revisado: las 5 cuentas de Auth tienen perfil; no hay perfiles sin cuenta. Las fotos están todas bajo `jornadas/<uid>_<fecha>/`.
-- **Bloqueo:** la cuenta de servicio puede desplegar reglas, pero no probarlas (le falta `firebaserules.rulesets.test`). Hay que darle el rol "Firebase Rules Admin" en Google Cloud → IAM.
-- Reglas activas antes de E0, para revertir al instante: Firestore `045a52dd-30f5-4940-ac4b-0815e598625f`, Storage `bc373bf1-591c-4808-81b0-80ee35baf00c`.
+**Estado: ✅ HECHA y en producción (2026-12-07).**
+- App en producción y reglas publicadas el 2026-12-07 (Firestore `a979e0ac-5473-4fe3-a9a9-4526a34eeb62`, Storage `cbedccb1-5b2d-4717-944b-32ec66c6c1fb`). 75/75 pruebas de reglas y prueba en vivo con una cuenta vendedor de prueba: lee lo que necesita y recibe 403 al intentar subirse el rol, aprobarse, asignarse tiendas o escribir jornadas ajenas.
+- Revisado antes: las 5 cuentas de Auth tenían perfil; las fotos estaban todas bajo `jornadas/<uid>_<fecha>/`.
+- La cuenta de servicio tiene el rol "Firebase Rules Admin" (lo dio el usuario) para correr las pruebas. Las reglas se publican con `scripts/desplegarReglas.js` (API de Firebase Rules), no con `firebase deploy`: firebase-tools falla con 403 al consultar si la API de Storage está habilitada.
+- **Reversión** a las reglas anteriores a E0: `node scripts/desplegarReglas.js --revertir 045a52dd-30f5-4940-ac4b-0815e598625f bc373bf1-591c-4808-81b0-80ee35baf00c`.
 - **Registro con aprobación (agregado a E0 por pedido del usuario, 2026-12-07):** "Crear cuenta" en el inicio de sesión + `solicitudesAcceso` + aprobar/rechazar en el panel de vendedores + "¿Olvidaste tu contraseña?". Sin código de invitación; el aviso de solicitudes nuevas es solo dentro de la app (correo en E8). Reemplaza el "Crear vendedor desde el panel" que se había propuesto. En E1, aprobar a alguien de una tienda creará el perfil externo con su tienda.
 - **Registro público: se deja prendido, a propósito.** Hoy está prendido, pero las reglas ya dejan a una cuenta sin perfil sin acceso a nada. Apagarlo obligaría a crear las cuentas externas de E1 con un servidor (Cloud Functions), porque el panel ya no podría crearlas. Se revisa en E8. Riesgo que queda: una cuenta sin perfil podría subir imágenes a su propia carpeta de Storage (no ve nada ajeno); se cierra cuando se apague el registro.
 
