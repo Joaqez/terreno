@@ -5,7 +5,7 @@ import SelectorTienda from '../components/SelectorTienda';
 import { Field, PrimaryButton, Screen, Subtitle, TextLink, Title } from '../components/ui';
 import { colors, radius, spacing } from '../theme';
 import { avisar } from '../lib/avisos';
-import { nombreVisible, useTerrenoStore } from '../lib/store';
+import { nombreVisible, SIN_META_DIARIA, useTerrenoStore } from '../lib/store';
 import { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AdminVendedorDetalle'>;
@@ -21,7 +21,7 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
     .filter((t) => t.vendedorAsignadoId === vendedorId)
     .sort((a, b) => Number(b.esMinima) - Number(a.esMinima) || a.nombre.localeCompare(b.nombre));
   const [quitandoId, setQuitandoId] = useState<string | null>(null);
-  const [minimoTexto, setMinimoTexto] = useState(String(vendedor?.minimoDiario ?? 0));
+  const [minimoTexto, setMinimoTexto] = useState(String(Math.max(0, vendedor?.minimoDiario ?? 0)));
   const [nombreTexto, setNombreTexto] = useState(vendedor?.nombre.includes('@') ? '' : (vendedor?.nombre ?? ''));
   const [telefonoTexto, setTelefonoTexto] = useState(vendedor?.telefono ?? '');
   const [eligiendoTienda, setEligiendoTienda] = useState(false);
@@ -38,6 +38,7 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
   const esExterno = vendedor.rol === 'externo';
   const desactivada = vendedor.activo === false;
   const suTienda = tiendas.find((t) => t.id === vendedor.tiendaId);
+  const sinMeta = vendedor.minimoDiario === SIN_META_DIARIA;
 
   function guardarMinimo() {
     const numero = parseInt(minimoTexto, 10);
@@ -154,16 +155,46 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
           </View>
 
           <Text style={styles.etiqueta}>Meta de tiendas mínimas por día</Text>
-          <Field
-            label="Meta diaria"
-            placeholder="0 = sin fijar (usa el total asignado)"
-            keyboardType="numeric"
-            value={minimoTexto}
-            onChangeText={setMinimoTexto}
-            onBlur={guardarMinimo}
-            hint="0 significa que la meta será el total de tiendas asignadas."
-          />
-          <PrimaryButton title="Guardar meta" onPress={guardarMinimo} />
+          {/* "Sin meta diaria" (2026-12-07): su Inicio muestra solo cuántas visitó. */}
+          <View style={[styles.filaBotones, { marginBottom: spacing.md }]}>
+            <Pressable
+              style={[styles.pill, !sinMeta && styles.pillActiva]}
+              onPress={() => {
+                if (!sinMeta) return;
+                actualizarVendedor(vendedorId, { minimoDiario: 0 });
+                setMinimoTexto('0');
+                avisar('Con meta diaria');
+              }}
+            >
+              <Text style={[styles.pillTexto, !sinMeta && styles.pillTextoActivo]}>Con meta</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.pill, sinMeta && styles.pillActiva]}
+              onPress={() => {
+                if (sinMeta) return;
+                actualizarVendedor(vendedorId, { minimoDiario: SIN_META_DIARIA });
+                avisar('Sin meta diaria');
+              }}
+            >
+              <Text style={[styles.pillTexto, sinMeta && styles.pillTextoActivo]}>Sin meta diaria</Text>
+            </Pressable>
+          </View>
+          {sinMeta ? (
+            <Text style={styles.info}>Su Inicio muestra solo cuántas tiendas visitó en el día, sin "X de Y".</Text>
+          ) : (
+            <>
+              <Field
+                label="Meta diaria"
+                placeholder="0 = sin fijar (usa el total asignado)"
+                keyboardType="numeric"
+                value={minimoTexto}
+                onChangeText={setMinimoTexto}
+                onBlur={guardarMinimo}
+                hint="0 significa que la meta será el total de tiendas asignadas."
+              />
+              <PrimaryButton title="Guardar meta" onPress={guardarMinimo} />
+            </>
+          )}
 
           <Text style={styles.etiqueta}>Tiendas asignadas ({tiendasAsignadas.length})</Text>
           <Text style={styles.info}>Para asignarle una tienda, búscala en "Administración de tiendas".</Text>

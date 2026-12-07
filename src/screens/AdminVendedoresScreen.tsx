@@ -86,7 +86,7 @@ export default function AdminVendedoresScreen({ navigation }: Props) {
                 <Text style={styles.meta} numberOfLines={1}>
                   {esExterno
                     ? (suTienda?.nombre ?? item.tiendaId)
-                    : `${tiendasAsignadas} tiendas · meta ${item.minimoDiario > 0 ? item.minimoDiario : tiendasAsignadas}`}
+                    : `${tiendasAsignadas} tiendas · ${item.minimoDiario === -1 ? 'sin meta' : `meta ${item.minimoDiario > 0 ? item.minimoDiario : tiendasAsignadas}`}`}
                 </Text>
               </View>
             </Pressable>

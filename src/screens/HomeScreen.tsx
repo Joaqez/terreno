@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, GhostButton, PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
 import { colors, radius, spacing } from '../theme';
 import { auth } from '../lib/firebase';
-import { primerNombre, tiendasMinimasDe, useTerrenoStore } from '../lib/store';
+import { metaDiaria, primerNombre, tiendasMinimasDe, useTerrenoStore } from '../lib/store';
 import { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
@@ -113,7 +113,8 @@ export default function HomeScreen({ navigation }: Props) {
   const minimas = tiendasMinimasDe(tiendas, vendedor.id);
   const visitadasIds = new Set(visitas.map((v) => v.tiendaId));
   const visitadas = minimas.filter((t) => visitadasIds.has(t.id)).length;
-  const metaDelDia = vendedor.minimoDiario > 0 ? vendedor.minimoDiario : minimas.length;
+  // null = sin meta diaria (minimoDiario -1).
+  const metaDelDia = metaDiaria(vendedor, minimas.length);
   const entregas = visitas.filter((v) => v.modo === 'presencial' && v.tipo === 'venta').length;
   const mantenciones = visitas.filter((v) => v.modo === 'presencial' && v.tipo === 'mantencion').length;
 
@@ -126,7 +127,7 @@ export default function HomeScreen({ navigation }: Props) {
         <View style={styles.hero}>
           <Text style={styles.heroTitle}>Ruta en curso</Text>
           <Text style={styles.heroText}>
-            {visitadas} de {metaDelDia} tiendas visitadas
+            {metaDelDia == null ? `${visitadas} ${visitadas === 1 ? "tienda visitada" : "tiendas visitadas"} hoy` : `${visitadas} de ${metaDelDia} tiendas visitadas`}
           </Text>
           <BotonHero title="Ver ruta del día" onPress={() => navigation.navigate('Ruta')} />
         </View>

@@ -4,7 +4,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Badge, Card, GhostButton, Screen, Subtitle, Title } from '../components/ui';
 import { colors, spacing } from '../theme';
 import { auth } from '../lib/firebase';
-import { tiendasMinimasDe, useTerrenoStore } from '../lib/store';
+import { metaDiaria, tiendasMinimasDe, useTerrenoStore } from '../lib/store';
 
 export default function ResumenDiaScreen() {
   const { tiendas, visitas, vendedor } = useTerrenoStore();
@@ -12,7 +12,8 @@ export default function ResumenDiaScreen() {
   const minimas = tiendasMinimasDe(tiendas, vendedor.id);
   const visitadasIds = new Set(visitas.map((v) => v.tiendaId));
   const visitadas = minimas.filter((t) => visitadasIds.has(t.id)).length;
-  const metaDelDia = vendedor.minimoDiario > 0 ? vendedor.minimoDiario : minimas.length;
+  // null = sin meta diaria (minimoDiario -1).
+  const metaDelDia = metaDiaria(vendedor, minimas.length);
   const ventas = visitas.filter((v) => v.modo === 'presencial' && v.tipo === 'venta').length;
   const mantenciones = visitas.filter((v) => v.modo === 'presencial' && v.tipo === 'mantencion').length;
   const gestiones = visitas.filter((v) => v.modo === 'rapida').length;
@@ -51,7 +52,7 @@ export default function ResumenDiaScreen() {
             </Subtitle>
 
             <View style={styles.statGrid}>
-              <Stat num={`${visitadas}/${metaDelDia}`} lbl="Tiendas mínimas" />
+              <Stat num={metaDelDia == null ? String(visitadas) : `${visitadas}/${metaDelDia}`} lbl={metaDelDia == null ? "Tiendas visitadas" : "Tiendas mínimas"} />
               <Stat num={String(ventas)} lbl="Con pedido" />
               <Stat num={String(mantenciones)} lbl="Sin pedido" />
               <Stat num={String(gestiones)} lbl="Gestiones rápidas" />

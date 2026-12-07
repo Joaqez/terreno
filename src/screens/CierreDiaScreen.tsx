@@ -3,7 +3,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
 import { colors, radius, spacing } from '../theme';
-import { tiendasMinimasDe, useTerrenoStore } from '../lib/store';
+import { metaDiaria, tiendasMinimasDe, useTerrenoStore } from '../lib/store';
 import { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CierreDia'>;
@@ -14,7 +14,8 @@ export default function CierreDiaScreen({ navigation }: Props) {
   const minimas = tiendasMinimasDe(tiendas, vendedor.id);
   const visitadasIds = new Set(visitas.map((v) => v.tiendaId));
   const visitadas = minimas.filter((t) => visitadasIds.has(t.id)).length;
-  const metaDelDia = vendedor.minimoDiario > 0 ? vendedor.minimoDiario : minimas.length;
+  // null = sin meta diaria (minimoDiario -1).
+  const metaDelDia = metaDiaria(vendedor, minimas.length);
 
   return (
     <Screen>
@@ -25,7 +26,7 @@ export default function CierreDiaScreen({ navigation }: Props) {
         <View style={styles.row}>
           <Text style={styles.k}>Tiendas mínimas visitadas</Text>
           <Text style={styles.v}>
-            {visitadas} de {metaDelDia}
+            {metaDelDia == null ? visitadas : `${visitadas} de ${metaDelDia}`}
           </Text>
         </View>
         <View style={styles.row}>

@@ -117,6 +117,18 @@ export function idJornadaDeHoy(vendedorId: string) {
 /** Tiendas mínimas asignadas a este vendedor (las de su "Ruta del día").
  * Es la base del "X de Y" del inicio y del cierre: antes se contaban todas
  * las tiendas mínimas de Santiago, no solo las del vendedor. */
+/** minimoDiario = -1: el vendedor no tiene meta diaria (ej. Santi en la Ruta Sur, 2026-12-07). */
+export const SIN_META_DIARIA = -1;
+
+/**
+ * Meta de tiendas del día: la fijada en el panel; 0 = el total de sus tiendas
+ * mínimas asignadas; -1 (SIN_META_DIARIA) = sin meta (null).
+ */
+export function metaDiaria(vendedor: Pick<Vendedor, 'minimoDiario'>, totalAsignadas: number): number | null {
+  if (vendedor.minimoDiario === SIN_META_DIARIA) return null;
+  return vendedor.minimoDiario > 0 ? vendedor.minimoDiario : totalAsignadas;
+}
+
 export function tiendasMinimasDe(tiendas: Tienda[], vendedorId: string) {
   return tiendas.filter((t) => t.esMinima && t.vendedorAsignadoId === vendedorId);
 }
