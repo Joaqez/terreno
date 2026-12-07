@@ -368,7 +368,11 @@ al revés — se decide el tipo después de la conversación con el encargado:
    "<ruta>.xlsx"` — solo vapes activos (Tipo de Producto VAPORIZADOR*), sin
    las "Caja X Unidades" ni merch/accesorios/alcohol. Re-ejecutable con un
    reporte nuevo (borra del catálogo lo que ya no venga, salvo
-   `--sin-borrar`). 77 productos cargados al 2026-11-16. Se cachea en el
+   `--sin-borrar`). 77 productos cargados al 2026-11-16. Desde 2026-12-07
+   cada producto puede tener `stockMinimo` (panel → "Stock mínimo por
+   producto"; unidades por tienda, exhibición + bodega) que activa el aviso
+   "Inventario bajo" del reporte de tienda; el importador usa `merge` para no
+   borrarlo al actualizar el catálogo. Se cachea en el
    teléfono junto a las tiendas para poder armar pedidos sin señal.
    **Qué productos ve cada tienda** (`productosParaTienda()` en
    `src/lib/catalogo.ts`, regla del equipo 2026-11-16): Copec solo Ignite,
