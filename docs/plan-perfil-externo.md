@@ -162,7 +162,7 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Notificaciones dentro de la app: "reporte por revisar" para internos; "aprobado / rechazado / corregir" para el externo.
 - **Listo cuando** un rechazo no suma y una corrección no crea un reporte nuevo.
 
-**Estado (2026-12-07): construida, en el canal dev; reglas sin publicar.** D2 = **solo supervisores aprueban**; D4 = **sí**, un reporte aprobado actualiza `ultimoInventario` de la tienda (unidades > 0 = presente) si es más nuevo que el que había.
+**Estado (2026-12-07): construida, en el canal dev; reglas publicadas (Firestore `6c039eac-0050-4e4c-a000-f8ebbc42c481`, Storage `f59b64b5-ed14-4e35-9b33-d53e09b53dba`; las de E2 eran `2879a114-…` / `8ef7bf39-…`). App de producción sin E3 todavía.** D2 = **solo supervisores aprueban**; D4 = **sí**, un reporte aprobado actualiza `ultimoInventario` de la tienda (unidades > 0 = presente) si es más nuevo que el que había.
 - Panel: `AdminReportesScreen` ("Por revisar" en vivo / "Todos", link en Administración y aviso en el Inicio del supervisor) → `AdminReporteDetalleScreen` (stock con lo urgente primero, exhibidor, fotos con "ya usada en otro reporte", observaciones, revisiones) con **Aprobar**, **Pedir corrección** y **Rechazar** (estos dos con motivo, que ve la persona de la tienda). La ficha de tienda lista sus reportes y el "último inventario" puede venir de un reporte.
 - Persona de tienda: aviso en el inicio si tiene reportes para corregir; en el historial ve el motivo y "Corregir reporte", que reabre el mismo reporte (mismo id, versión + 1, misma semana para E4, revisiones intactas).
 - `revision` + `historial` en el reporte; cada decisión queda también en `auditoria`.
