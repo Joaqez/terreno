@@ -36,8 +36,9 @@ export default function AdminChecklistScreen({ navigation }: Props) {
     <Screen>
       <Title>Checklist de mantención</Title>
       <Subtitle>
-        {activas} {activas === 1 ? 'pregunta activa' : 'preguntas activas'}. Se responden con Sí / No / No aplica en cada
-        visita presencial. Si no hay ninguna activa, la visita se salta este paso.
+        {activas} {activas === 1 ? 'pregunta activa' : 'preguntas activas'}. Se responden con Sí / No / No aplica. Cada
+        pregunta puede ir en las visitas de los vendedores, en el reporte de las personas de tienda, o en ambos. Si no
+        hay ninguna para uno de ellos, ese paso se salta.
       </Subtitle>
 
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -62,6 +63,19 @@ export default function AdminChecklistScreen({ navigation }: Props) {
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={styles.texto}>{p.texto}</Text>
               {!p.activa ? <Badge tone="neutral">Desactivada</Badge> : null}
+              {/* Dónde se pregunta (E2): visitas de vendedores y/o reporte de tiendas. */}
+              <View style={styles.donde}>
+                <Casilla
+                  texto="Visitas de vendedores"
+                  marcada={p.paraVendedores !== false}
+                  onPress={() => actualizarPreguntaMantencion(p.id, { paraVendedores: p.paraVendedores === false })}
+                />
+                <Casilla
+                  texto="Reporte de tiendas"
+                  marcada={p.paraTiendas === true}
+                  onPress={() => actualizarPreguntaMantencion(p.id, { paraTiendas: p.paraTiendas !== true })}
+                />
+              </View>
             </View>
             <View style={{ alignItems: 'flex-end', gap: spacing.sm }}>
               <TextLink
@@ -115,7 +129,32 @@ export default function AdminChecklistScreen({ navigation }: Props) {
   );
 }
 
+function Casilla({ texto, marcada, onPress }: { texto: string; marcada: boolean; onPress: () => void }) {
+  return (
+    <Pressable style={styles.casilla} onPress={onPress} hitSlop={4}>
+      <View style={[styles.cuadrito, marcada && styles.cuadritoMarcado]}>
+        {marcada ? <Text style={styles.check}>✓</Text> : null}
+      </View>
+      <Text style={styles.casillaTexto}>{texto}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  donde: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg, rowGap: 4 },
+  casilla: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
+  cuadrito: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.inkSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cuadritoMarcado: { backgroundColor: colors.accent, borderColor: colors.accent },
+  check: { color: colors.accentInk, fontWeight: '700', fontSize: 12 },
+  casillaTexto: { fontSize: 13.5, color: colors.inkSoft },
   fila: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -23,6 +23,8 @@ export interface Producto {
   nombre: string;
   sku: string;
   marca: string;
+  /** Unidades mínimas (exhibición + bodega) bajo las cuales el reporte de tienda avisa "inventario bajo". Sin valor = sin alerta. */
+  stockMinimo?: number;
 }
 
 /** Línea de un pedido. Copia nombre/sku para que el pedido siga legible si el producto cambia o se borra del catálogo. */
@@ -93,6 +95,59 @@ export interface PreguntaMantencion {
   orden: number;
   /** false = no se pregunta en visitas nuevas (se conserva para no perder el historial). */
   activa: boolean;
+  /** Dónde se pregunta (E2, 2026-12-07). Sin valor = visitas sí (como antes), tiendas no. */
+  paraVendedores?: boolean;
+  /** true = también en el reporte de las personas de tienda (paso "Exhibidor"). */
+  paraTiendas?: boolean;
+}
+
+/** Un producto en el reporte de tienda: unidades contadas. null = no informado (distinto de 0). */
+export interface LineaStock {
+  productoId: string;
+  nombre: string;
+  sku: string;
+  exhibicion: number | null;
+  /** null también si la bodega no se pudo revisar (`bodegaRevisada: false`). */
+  bodega: number | null;
+}
+
+export interface FotoReporte {
+  url: string;
+  /** SHA-256 del archivo original: detecta la misma foto usada dos veces. */
+  huella: string;
+  tomadaEn: string; // ISO
+  /** true = la misma foto ya estaba en otro reporte de la tienda (se avisa, no se bloquea). */
+  repetida?: boolean;
+}
+
+export type EstadoReporte = 'enviado' | 'aprobado' | 'rechazado' | 'requiere_correccion';
+
+/**
+ * Reporte de tienda (colección `reportesTienda`, E2 2026-12-07): lo hace una
+ * persona de tienda (perfil externo). Unidades por producto en exhibición y
+ * bodega, estado del exhibidor, fotos y observaciones. Es inventario
+ * DECLARADO: nunca toca el stock de Bsale ni genera pedidos. El id lo genera
+ * el celular al empezar, así un reintento sin señal no lo duplica. Lo revisan
+ * y aprueban los internos en E3.
+ */
+export interface ReporteTienda {
+  id: string;
+  tiendaId: string;
+  autorId: string;
+  autorNombre: string;
+  creadoEn: string; // ISO, al empezar
+  enviadoEn: string; // ISO
+  /** Semana ISO en hora de Chile, ej. "2026-W50" (lunes a domingo; para los objetivos de E4). */
+  semana: string;
+  stock: LineaStock[];
+  bodegaRevisada: boolean;
+  /** Estado del exhibidor: preguntas del checklist marcadas "reporte de tiendas". */
+  exhibicion: ItemChecklist[];
+  fotos: FotoReporte[];
+  observaciones: string;
+  estado: EstadoReporte;
+  /** Sube con cada corrección (E3): una corrección no crea otro reporte. */
+  version: number;
 }
 
 export type RespuestaChecklist = 'si' | 'no' | 'na';

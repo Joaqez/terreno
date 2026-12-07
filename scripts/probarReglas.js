@@ -78,7 +78,23 @@ const solicitud = (u, extra = {}) => ({
   creadaEn: '2026-12-07T12:00:00Z',
   ...extra,
 });
-const tiendaRuta ={ id: 't1', nombre: 'Tienda', esMinima: true, vendedorAsignadoId: uidDe('vendedor') };
+const reporte = (extra = {}) => ({
+  tiendaId: 'copec-prueba',
+  autorId: uidDe('externo'),
+  autorNombre: 'Externo',
+  creadoEn: '2026-12-07T12:00:00Z',
+  enviadoEn: '2026-12-07T12:03:00Z',
+  semana: '2026-W50',
+  stock: [{ productoId: 'p1', nombre: 'P1', sku: 'p1', exhibicion: 3, bodega: 0 }],
+  bodegaRevisada: true,
+  exhibicion: [],
+  fotos: [{ url: 'https://x', huella: 'abc', tomadaEn: '2026-12-07T12:02:00Z' }],
+  observaciones: '',
+  estado: 'enviado',
+  version: 1,
+  ...extra,
+});
+const tiendaRuta = { id: 't1', nombre: 'Tienda', esMinima: true, vendedorAsignadoId: uidDe('vendedor') };
 
 const FIRESTORE = [
   // Perfiles
@@ -169,7 +185,51 @@ const FIRESTORE = [
     nuevo: { vendedorId: uidDe('externo') },
   }),
   caso('externo NO registra visitas', NO, 'externo', 'create', 'visitas/v1', { nuevo: { vendedorId: uidDe('externo') } }),
-  caso('externo NO lee checklist interno', NO, 'externo', 'list', 'preguntasMantencion/x'),
+  caso('externo lee el checklist (paso Exhibidor)', SI, 'externo', 'list', 'preguntasMantencion/x'),
+  caso('externo NO edita el checklist', NO, 'externo', 'update', 'preguntasMantencion/p1', {
+    actual: { texto: 'a' },
+    nuevo: { texto: 'b' },
+  }),
+
+  // Reporte de tienda (E2)
+  caso('externo envía reporte de su tienda', SI, 'externo', 'create', 'reportesTienda/r1', { nuevo: reporte() }),
+  caso('externo NO envía reporte de otra tienda', NO, 'externo', 'create', 'reportesTienda/r1', {
+    nuevo: reporte({ tiendaId: 'copec-60512' }),
+  }),
+  caso('externo NO envía a nombre de otro', NO, 'externo', 'create', 'reportesTienda/r1', {
+    nuevo: reporte({ autorId: uidDe('vendedor') }),
+  }),
+  caso('externo NO envía un reporte ya aprobado', NO, 'externo', 'create', 'reportesTienda/r1', {
+    nuevo: reporte({ estado: 'aprobado' }),
+  }),
+  caso('externo NO agrega campos al reporte', NO, 'externo', 'create', 'reportesTienda/r1', {
+    nuevo: reporte({ aprobadoPorId: 'x' }),
+  }),
+  caso('externo reescribe su reporte (reintento)', SI, 'externo', 'update', 'reportesTienda/r1', {
+    actual: reporte(),
+    nuevo: reporte(),
+  }),
+  caso('externo NO se aprueba el reporte', NO, 'externo', 'update', 'reportesTienda/r1', {
+    actual: reporte(),
+    nuevo: reporte({ estado: 'aprobado' }),
+  }),
+  caso('externo NO edita un reporte ya revisado', NO, 'externo', 'update', 'reportesTienda/r1', {
+    actual: reporte({ estado: 'aprobado' }),
+    nuevo: reporte({ estado: 'aprobado' }),
+  }),
+  caso('externo NO borra reportes', NO, 'externo', 'delete', 'reportesTienda/r1', { actual: reporte() }),
+  caso('externo lista los reportes de su tienda', SI, 'externo', 'list', 'reportesTienda/r1', { actual: reporte() }),
+  caso('externo NO lee reportes de otra tienda', NO, 'externo', 'list', 'reportesTienda/r1', {
+    actual: reporte({ tiendaId: 'copec-60512' }),
+  }),
+  caso('vendedor lee reportes', SI, 'vendedor', 'list', 'reportesTienda/r1', { actual: reporte() }),
+  caso('vendedor NO envía reportes de tienda', NO, 'vendedor', 'create', 'reportesTienda/r1', {
+    nuevo: reporte({ autorId: uidDe('vendedor') }),
+  }),
+  caso('cuenta sin perfil NO lee reportes', NO, 'sinPerfil', 'list', 'reportesTienda/r1', { actual: reporte() }),
+  caso('externo desactivado NO envía reportes', NO, 'externoInactivo', 'create', 'reportesTienda/r1', {
+    nuevo: reporte({ autorId: uidDe('externoInactivo') }),
+  }),
   caso('externo NO lista solicitudes', NO, 'externo', 'list', 'solicitudesAcceso/x'),
   caso('externo NO lee auditoría', NO, 'externo', 'list', 'auditoria/x'),
   caso('supervisor crea perfil externo con tienda', SI, 'supervisor', 'create', 'vendedores/nuevo', {
@@ -312,6 +372,23 @@ const STORAGE = [
   caso('vendedor NO lee foto ajena por ruta', NO, 'vendedor', 'get', foto('supervisor'), { storage: true }),
   caso('vendedor NO borra fotos', NO, 'vendedor', 'delete', foto('vendedor'), { storage: true }),
   caso('sin sesión NO lee fotos', NO, null, 'get', foto('vendedor'), { storage: true }),
+  caso('externo sube foto de su reporte', SI, 'externo', 'create', `reportes/${uidDe('externo')}/r1/1.jpg`, {
+    storage: true,
+    nuevo: { size: 400 * 1024, contentType: 'image/jpeg' },
+  }),
+  caso('externo lee su foto de reporte', SI, 'externo', 'get', `reportes/${uidDe('externo')}/r1/1.jpg`, { storage: true }),
+  caso('externo NO sube en la carpeta de otro', NO, 'externo', 'create', `reportes/${uidDe('vendedor')}/r1/1.jpg`, {
+    storage: true,
+    nuevo: { size: 400 * 1024, contentType: 'image/jpeg' },
+  }),
+  caso('externo NO sube a jornadas de vendedores', NO, 'externo', 'create', foto('vendedor'), {
+    storage: true,
+    nuevo: { size: 400 * 1024, contentType: 'image/jpeg' },
+  }),
+  caso('externo NO sube algo que no es imagen al reporte', NO, 'externo', 'create', `reportes/${uidDe('externo')}/r1/a.pdf`, {
+    storage: true,
+    nuevo: { size: 1000, contentType: 'application/pdf' },
+  }),
   caso('NO se sube fuera de jornadas/', NO, 'supervisor', 'create', 'otra/cosa.jpg', {
     storage: true,
     nuevo: { size: 1000, contentType: 'image/jpeg' },

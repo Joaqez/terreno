@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing } from '../theme';
 import { esPasoVisita, pasosVisita } from '../lib/pasosVisita';
 import { useTerrenoStore } from '../lib/store';
+import { enVisitas } from '../lib/reportes';
 import { RootStackParamList } from '../navigation/types';
 
 /**
@@ -18,7 +19,7 @@ export default function ProgresoVisita() {
   const tiendaId = (route.params as { tiendaId?: string } | undefined)?.tiendaId ?? borrador?.tiendaId;
   const tienda = tiendas.find((t) => t.id === tiendaId);
 
-  const pasos = pasosVisita(borrador?.tipo, preguntasMantencion.some((p) => p.activa));
+  const pasos = pasosVisita(borrador?.tipo, preguntasMantencion.some(enVisitas));
   const actual = esPasoVisita(nombre) ? pasos.indexOf(nombre) : -1;
 
   return (

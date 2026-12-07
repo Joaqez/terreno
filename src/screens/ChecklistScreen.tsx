@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
 import { colors, radius, spacing } from '../theme';
 import { useTerrenoStore } from '../lib/store';
+import { enVisitas } from '../lib/reportes';
 import { RootStackParamList } from '../navigation/types';
 import { ItemChecklist, RespuestaChecklist } from '../types';
 
@@ -26,7 +27,7 @@ export default function ChecklistScreen({ navigation, route }: Props) {
   const { tiendaId, tipo } = route.params;
   const { tiendas, preguntasMantencion, borrador, actualizarBorrador } = useTerrenoStore();
   const tienda = tiendas.find((t) => t.id === tiendaId);
-  const preguntas = preguntasMantencion.filter((p) => p.activa);
+  const preguntas = preguntasMantencion.filter(enVisitas);
   const [respuestas, setRespuestas] = useState<Record<string, RespuestaChecklist>>(() =>
     Object.fromEntries((borrador?.checklist ?? []).map((i) => [i.preguntaId, i.respuesta]))
   );

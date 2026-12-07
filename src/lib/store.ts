@@ -13,6 +13,8 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { escribirConCola, guardarCache, leerCache, reintentarPendientes } from './offline';
+import { productosParaTienda } from './catalogo';
+import { BorradorReporte, guardarBorradorReporte, leerBorradorReporte, semanaISO } from './reportes';
 import {
   EventoAuditoria,
   FueraDeRango,
@@ -21,8 +23,10 @@ import {
   ItemPedido,
   JefeTienda,
   JornadaVendedor,
+  LineaStock,
   PreguntaMantencion,
   Producto,
+  ReporteTienda,
   RolVendedor,
   SolicitudAcceso,
   Tienda,
@@ -80,6 +84,7 @@ const jefesTiendaCol = collection(db, 'jefesTienda');
 const preguntasCol = collection(db, 'preguntasMantencion');
 const solicitudesCol = collection(db, 'solicitudesAcceso');
 const auditoriaCol = collection(db, 'auditoria');
+const reportesCol = collection(db, 'reportesTienda');
 
 /** Fecha de hoy (YYYY-MM-DD) en hora de Chile. Antes se usaba
  * `toISOString()`, que es UTC: el día cambiaba a las 21:00 (20:00 en
@@ -131,6 +136,7 @@ let unsubProductos: Unsubscribe | null = null;
 let unsubJefes: Unsubscribe | null = null;
 let unsubPreguntas: Unsubscribe | null = null;
 let unsubSolicitudes: Unsubscribe | null = null;
+let unsubReportes: Unsubscribe | null = null;
 
 type SetEstado = (parcial: Partial<TerrenoState>) => void;
 
@@ -146,6 +152,8 @@ function detenerEscuchas() {
   unsubJefes = null;
   unsubPreguntas?.();
   unsubPreguntas = null;
+  unsubReportes?.();
+  unsubReportes = null;
   escuchando = null;
 }
 
@@ -175,12 +183,29 @@ function escucharSegunRol(set: SetEstado, rol: RolVendedor, tiendaId?: string) {
     });
   });
 
+  unsubPreguntas = onSnapshot(preguntasCol, (snap) => {
+    set({
+      preguntasMantencion: snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as PreguntaMantencion)
+        .sort((a, b) => a.orden - b.orden),
+    });
+  });
+
   if (rol === 'externo') {
     if (!tiendaId) return;
     unsubTiendas = onSnapshot(doc(tiendasCol, tiendaId), (snap) => {
       set({ tiendas: snap.exists() ? [{ id: snap.id, ...snap.data() } as Tienda] : [] });
     });
-    set({ jefesTienda: [], preguntasMantencion: [] });
+    // Sus reportes (E2): la consulta tiene que filtrar por su tienda, si no
+    // las reglas la rechazan entera.
+    unsubReportes = onSnapshot(query(reportesCol, where('tiendaId', '==', tiendaId)), (snap) => {
+      set({
+        reportesTienda: snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as ReporteTienda)
+          .sort((a, b) => b.enviadoEn.localeCompare(a.enviadoEn)),
+      });
+    });
+    set({ jefesTienda: [] });
     return;
   }
 
@@ -194,13 +219,6 @@ function escucharSegunRol(set: SetEstado, rol: RolVendedor, tiendaId?: string) {
       jefesTienda: snap.docs
         .map((d) => ({ id: d.id, ...d.data() }) as JefeTienda)
         .sort((a, b) => a.nombre.localeCompare(b.nombre)),
-    });
-  });
-  unsubPreguntas = onSnapshot(preguntasCol, (snap) => {
-    set({
-      preguntasMantencion: snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }) as PreguntaMantencion)
-        .sort((a, b) => a.orden - b.orden),
     });
   });
 }
@@ -258,7 +276,10 @@ interface TerrenoState {
 
   /** Checklist de mantención (panel de administración). */
   crearPreguntaMantencion: (texto: string) => void;
-  actualizarPreguntaMantencion: (id: string, cambios: Partial<Pick<PreguntaMantencion, 'texto' | 'activa'>>) => void;
+  actualizarPreguntaMantencion: (
+    id: string,
+    cambios: Partial<Pick<PreguntaMantencion, 'texto' | 'activa' | 'paraVendedores' | 'paraTiendas'>>
+  ) => void;
   moverPreguntaMantencion: (id: string, direccion: -1 | 1) => void;
 
   iniciarBorrador: (tiendaId: string) => void;
@@ -279,6 +300,17 @@ interface TerrenoState {
   solicitudesAcceso: SolicitudAcceso[];
   /** Crea el perfil en `vendedores` con ese rol y marca la solicitud como aprobada. */
   aprobarSolicitud: (solicitud: SolicitudAcceso, rol: RolVendedor, tiendaId?: string) => void;
+
+  // ---- Reporte de tienda (persona de tienda, E2) ----
+  /** Reportes de su tienda (solo para el perfil externo), del más nuevo al más antiguo. */
+  reportesTienda: ReporteTienda[];
+  /** Reporte en curso; se guarda en el celular hasta enviarlo. */
+  borradorReporte: BorradorReporte | null;
+  iniciarReporte: () => void;
+  actualizarBorradorReporte: (cambios: Partial<BorradorReporte>) => void;
+  descartarBorradorReporte: () => void;
+  /** Envía el reporte (por la cola: sin señal queda pendiente y se manda solo). */
+  enviarReporte: () => ReporteTienda | null;
   rechazarSolicitud: (solicitud: SolicitudAcceso) => void;
 }
 
@@ -297,6 +329,8 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
   visitasAdmin: [],
   cargandoVisitasAdmin: false,
   solicitudesAcceso: [],
+  reportesTienda: [],
+  borradorReporte: null,
 
   setVendedorAutenticado: (usuario) => {
     set({
@@ -328,6 +362,8 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       vendedoresDisponibles: [],
       visitasAdmin: [],
       solicitudesAcceso: [],
+      reportesTienda: [],
+      borradorReporte: null,
     });
   },
 
@@ -395,8 +431,12 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
         cargandoInicial: false,
       });
       escucharSegunRol(set, perfil.rol!, perfil.tiendaId);
-      // Un externo no tiene jornada ni visitas: hasta aquí llega su carga.
-      if (perfil.rol === 'externo') return;
+      // Un externo no tiene jornada ni visitas: solo retoma su reporte a medias.
+      if (perfil.rol === 'externo') {
+        const borradorReporte = await leerBorradorReporte(vendedorId);
+        set({ borradorReporte: borradorReporte?.tiendaId === perfil.tiendaId ? borradorReporte : null });
+        return;
+      }
 
       // Supervisores: solicitudes de acceso en vivo (aviso en Inicio y lista
       // en el panel de vendedores).
@@ -713,6 +753,73 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
     set({ solicitudesAcceso: get().solicitudesAcceso.map((s) => (s.id === solicitud.id ? { ...s, ...resolucion } : s)) });
     escribirConCola('solicitudesAcceso', solicitud.id, 'update', resolucion);
     registrarAuditoria(get().vendedor.id, 'rechazar_solicitud', solicitud.id, solicitud.email);
+  },
+
+  iniciarReporte: () => {
+    const { vendedor, tiendas, productos } = get();
+    const tienda = tiendas.find((t) => t.id === vendedor.tiendaId);
+    if (!tienda) return;
+    // Una línea por producto de la cadena, sin informar (null ≠ 0).
+    const stock: LineaStock[] = productosParaTienda(productos, tienda).map((p) => ({
+      productoId: p.id,
+      nombre: p.nombre,
+      sku: p.sku,
+      exhibicion: null,
+      bodega: null,
+    }));
+    const borradorReporte: BorradorReporte = {
+      id: doc(reportesCol).id,
+      tiendaId: tienda.id,
+      creadoEn: new Date().toISOString(),
+      stock,
+      bodegaRevisada: true,
+      exhibicion: [],
+      fotos: [],
+      observaciones: '',
+    };
+    set({ borradorReporte });
+    guardarBorradorReporte(vendedor.id, borradorReporte);
+  },
+
+  actualizarBorradorReporte: (cambios) => {
+    const actual = get().borradorReporte;
+    if (!actual) return;
+    const borradorReporte = { ...actual, ...cambios };
+    set({ borradorReporte });
+    guardarBorradorReporte(get().vendedor.id, borradorReporte);
+  },
+
+  descartarBorradorReporte: () => {
+    set({ borradorReporte: null });
+    guardarBorradorReporte(get().vendedor.id, null);
+  },
+
+  enviarReporte: () => {
+    const { borradorReporte: b, vendedor } = get();
+    if (!b) return null;
+    const enviadoEn = new Date().toISOString();
+    const reporte: ReporteTienda = {
+      id: b.id,
+      tiendaId: b.tiendaId,
+      autorId: vendedor.id,
+      autorNombre: vendedor.nombre,
+      creadoEn: b.creadoEn,
+      enviadoEn,
+      semana: semanaISO(fechaHoyChile()),
+      stock: b.bodegaRevisada ? b.stock : b.stock.map((l) => ({ ...l, bodega: null })),
+      bodegaRevisada: b.bodegaRevisada,
+      exhibicion: b.exhibicion,
+      // Sin `repetida: undefined`: Firestore rechaza undefined dentro de arrays.
+      fotos: b.fotos.map((f) => ({ url: f.url, huella: f.huella, tomadaEn: f.tomadaEn, ...(f.repetida ? { repetida: true } : {}) })),
+      observaciones: b.observaciones.trim(),
+      estado: 'enviado',
+      version: 1,
+    };
+    const { id, ...datos } = reporte;
+    set({ reportesTienda: [reporte, ...get().reportesTienda.filter((r) => r.id !== id)], borradorReporte: null });
+    guardarBorradorReporte(vendedor.id, null);
+    escribirConCola('reportesTienda', id, 'set', datos);
+    return reporte;
   },
 }));
 

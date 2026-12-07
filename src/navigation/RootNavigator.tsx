@@ -6,6 +6,7 @@ import {
 import { NativeStackNavigationOptions, createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
 import { Platform, Pressable, Text } from 'react-native';
+import { CancelarReporte, PASOS_REPORTE, PasoReporte, ProgresoReporte } from '../components/BarraReporte';
 import CancelarVisita from '../components/CancelarVisita';
 import ProgresoVisita from '../components/ProgresoVisita';
 import { useTerrenoStore } from '../lib/store';
@@ -22,6 +23,12 @@ import AdminVisitaDetalleScreen from '../screens/AdminVisitaDetalleScreen';
 import AdminVisitasScreen from '../screens/AdminVisitasScreen';
 import CierreDiaScreen from '../screens/CierreDiaScreen';
 import ExternoInicioScreen from '../screens/ExternoInicioScreen';
+import MisReportesScreen from '../screens/MisReportesScreen';
+import ReporteEnviadoScreen from '../screens/ReporteEnviadoScreen';
+import ReporteEnviarScreen from '../screens/ReporteEnviarScreen';
+import ReporteExhibidorScreen from '../screens/ReporteExhibidorScreen';
+import ReporteFotosScreen from '../screens/ReporteFotosScreen';
+import ReporteStockScreen from '../screens/ReporteStockScreen';
 import FotoAntesScreen from '../screens/FotoAntesScreen';
 import FotoDespuesScreen from '../screens/FotoDespuesScreen';
 import HomeScreen from '../screens/HomeScreen';
@@ -40,6 +47,9 @@ import VisitaRegistradaScreen from '../screens/VisitaRegistradaScreen';
 import { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+/** Pantallas que existen para la persona de tienda (perfil externo). */
+const RUTAS_EXTERNO: (keyof RootStackParamList)[] = ['Home', ...PASOS_REPORTE, 'ReporteEnviado', 'MisReportes'];
 
 /** Pasos de una visita presencial: llevan "Cancelar" arriba y no se puede
  * entrar a ellos directo por dirección si no hay una visita en curso. */
@@ -91,6 +101,12 @@ const linking: LinkingOptions<RootStackParamList> = {
       AdminJefes: 'admin/jefes',
       AdminJefeDetalle: 'admin/jefe',
       AdminChecklist: 'admin/checklist',
+      ReporteStock: 'reporte/stock',
+      ReporteExhibidor: 'reporte/exhibidor',
+      ReporteFotos: 'reporte/fotos',
+      ReporteEnviar: 'reporte/enviar',
+      ReporteEnviado: 'reporte/enviado',
+      MisReportes: 'reportes',
     },
   },
   // Si alguien llega a un paso de visita por dirección (recargando la página
@@ -102,8 +118,13 @@ const linking: LinkingOptions<RootStackParamList> = {
     // La persona de tienda (externo) solo tiene su Inicio: cualquier otra
     // dirección (ej. /admin/tiendas escrita a mano) la lleva ahí. Igual las
     // reglas de Firestore no le dejarían leer nada ajeno.
-    if (useTerrenoStore.getState().vendedor.rol === 'externo' && state?.routes.some((r) => r.name !== 'Home')) {
-      return getStateFromPathPorDefecto('/', options);
+    if (useTerrenoStore.getState().vendedor.rol === 'externo') {
+      const permitida = (n: string) =>
+        RUTAS_EXTERNO.includes(n as keyof RootStackParamList) &&
+        // Un paso del reporte sin reporte en curso vuelve al inicio.
+        (!PASOS_REPORTE.includes(n as PasoReporte) || !!useTerrenoStore.getState().borradorReporte);
+      if (state?.routes.some((r) => !permitida(r.name))) return getStateFromPathPorDefecto('/', options);
+      return state;
     }
     const enPasoDeVisita = state?.routes.some((r) => PASOS_VISITA.includes(r.name as keyof RootStackParamList));
     if (enPasoDeVisita && !useTerrenoStore.getState().borrador) return getStateFromPathPorDefecto('/', options);
@@ -123,6 +144,13 @@ function BotonInicio({ onPress }: { onPress: () => void }) {
     </Pressable>
   );
 }
+
+const opcionesPasoReporte: NativeStackNavigationOptions = {
+  title: '',
+  headerTitleAlign: 'center',
+  headerTitle: () => <ProgresoReporte />,
+  headerRight: () => <CancelarReporte />,
+};
 
 const opcionesPasoVisita: NativeStackNavigationOptions = {
   title: '',
@@ -150,9 +178,20 @@ export default function RootNavigator({ autenticado }: { autenticado: boolean })
         }}
       >
         {autenticado && esExterno ? (
-          // Persona de tienda (E1): solo su Inicio. Las pantallas de los
-          // módulos se agregan aquí en las etapas siguientes.
-          <Stack.Screen name="Home" component={ExternoInicioScreen} options={{ headerShown: false }} />
+          // Persona de tienda (E1): su Inicio y los módulos de su perfil.
+          <>
+            <Stack.Screen name="Home" component={ExternoInicioScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="ReporteStock" component={ReporteStockScreen} options={opcionesPasoReporte} />
+            <Stack.Screen name="ReporteExhibidor" component={ReporteExhibidorScreen} options={opcionesPasoReporte} />
+            <Stack.Screen name="ReporteFotos" component={ReporteFotosScreen} options={opcionesPasoReporte} />
+            <Stack.Screen name="ReporteEnviar" component={ReporteEnviarScreen} options={opcionesPasoReporte} />
+            <Stack.Screen
+              name="ReporteEnviado"
+              component={ReporteEnviadoScreen}
+              options={{ headerShown: false, gestureEnabled: false }}
+            />
+            <Stack.Screen name="MisReportes" component={MisReportesScreen} options={{ title: '' }} />
+          </>
         ) : autenticado ? (
           <>
             <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />

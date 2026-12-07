@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen, Subtitle, Title } from '../components/ui';
 import { colors, radius, spacing } from '../theme';
 import { useTerrenoStore } from '../lib/store';
+import { enVisitas } from '../lib/reportes';
 import { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TipoVisita'>;
@@ -28,7 +29,7 @@ export default function TipoVisitaScreen({ navigation, route }: Props) {
     } else {
       // Si antes eligió "Con pedido" y volvió atrás, se descarta ese pedido.
       actualizarBorrador({ tipo, pedido: undefined });
-      navigation.navigate(preguntasMantencion.some((p) => p.activa) ? 'Checklist' : 'FotoDespues', { tiendaId, tipo });
+      navigation.navigate(preguntasMantencion.some(enVisitas) ? 'Checklist' : 'FotoDespues', { tiendaId, tipo });
     }
   }
 

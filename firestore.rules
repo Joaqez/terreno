@@ -135,9 +135,36 @@ service cloud.firestore {
       allow delete: if esSupervisor();
     }
 
-    // Checklist de mantención: lo editan los supervisores desde el panel.
+    // Reporte de tienda (E2): lo crea una persona de tienda, solo para su
+    // tienda, a su nombre y como "enviado" (versión 1). Mientras siga
+    // "enviado" puede reescribirlo igual (reintento de la cola sin señal),
+    // sin cambiar tienda, autor, estado ni versión. Lo leen los internos y la
+    // gente de esa tienda (sus consultas filtran por tiendaId). Revisar y
+    // aprobar (E3) se agrega después.
+    match /reportesTienda/{reporteId} {
+      allow read: if esInterno() || (esExterno() && resource.data.tiendaId == perfil().tiendaId);
+      allow create: if esMiTienda(request.resource.data.tiendaId)
+        && request.resource.data.autorId == request.auth.uid
+        && request.resource.data.estado == 'enviado'
+        && request.resource.data.version == 1
+        && request.resource.data.keys().hasOnly([
+          'tiendaId', 'autorId', 'autorNombre', 'creadoEn', 'enviadoEn', 'semana', 'stock',
+          'bodegaRevisada', 'exhibicion', 'fotos', 'observaciones', 'estado', 'version'
+        ]);
+      allow update: if esExterno()
+        && resource.data.autorId == request.auth.uid
+        && resource.data.estado == 'enviado'
+        && request.resource.data.estado == 'enviado'
+        && request.resource.data.tiendaId == resource.data.tiendaId
+        && request.resource.data.autorId == resource.data.autorId
+        && request.resource.data.version == resource.data.version;
+      allow delete: if esSupervisor();
+    }
+
+    // Checklist de mantención: lo editan los supervisores desde el panel. Las
+    // personas de tienda lo leen para el paso "Exhibidor" del reporte (E2).
     match /preguntasMantencion/{preguntaId} {
-      allow read: if esInterno();
+      allow read: if esInterno() || esExterno();
       allow write: if esSupervisor();
     }
 

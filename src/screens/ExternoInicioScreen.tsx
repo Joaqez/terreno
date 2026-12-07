@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { signOut } from 'firebase/auth';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,22 +7,27 @@ import { Screen, Subtitle, Title } from '../components/ui';
 import { cadenaDeTienda } from '../lib/catalogo';
 import { linkCorreo, linkLlamar, linkWhatsApp } from '../lib/contacto';
 import { auth } from '../lib/firebase';
-import { leerPerfil, nombreVisible, primerNombre, useTerrenoStore } from '../lib/store';
+import { semanaISO } from '../lib/reportes';
+import { fechaHoyChile, leerPerfil, nombreVisible, primerNombre, useTerrenoStore } from '../lib/store';
+import { RootStackParamList } from '../navigation/types';
 import { colors, radius, spacing } from '../theme';
 import { Vendedor } from '../types';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 const VERSION = process.env.EXPO_PUBLIC_VERSION || 'desarrollo';
 
 const NOMBRE_CADENA = { copec: 'Copec', shell: 'Shell', aramco: 'Aramco', otra: '' } as const;
 
 /** Módulos del perfil externo. Se habilitan etapa por etapa (ver docs/plan-perfil-externo.md). */
-const MODULOS: { icono: keyof typeof Ionicons.glyphMap; titulo: string; detalle: string }[] = [
-  { icono: 'clipboard-outline', titulo: 'Hacer reporte', detalle: 'Stock y estado del exhibidor' },
-  { icono: 'alert-circle-outline', titulo: 'Reportar un problema', detalle: 'Exhibidor, luces, productos' },
-  { icono: 'trophy-outline', titulo: 'Mis objetivos', detalle: 'Tu avance del ciclo' },
-  { icono: 'school-outline', titulo: 'Capacitaciones', detalle: 'Cursos y cuestionarios' },
-  { icono: 'document-text-outline', titulo: 'Manuales', detalle: 'Fichas y documentos' },
-  { icono: 'time-outline', titulo: 'Historial', detalle: 'Tus reportes anteriores' },
+/** Sin `listo` = todavía no existe (se muestra "Pronto"). */
+const MODULOS: { clave: string; icono: keyof typeof Ionicons.glyphMap; titulo: string; detalle: string; listo?: boolean }[] = [
+  { clave: 'reporte', icono: 'clipboard-outline', titulo: 'Hacer reporte', detalle: 'Stock y estado del exhibidor', listo: true },
+  { clave: 'problema', icono: 'alert-circle-outline', titulo: 'Reportar un problema', detalle: 'Exhibidor, luces, productos' },
+  { clave: 'objetivos', icono: 'trophy-outline', titulo: 'Mis objetivos', detalle: 'Tu avance del ciclo' },
+  { clave: 'capacitaciones', icono: 'school-outline', titulo: 'Capacitaciones', detalle: 'Cursos y cuestionarios' },
+  { clave: 'manuales', icono: 'document-text-outline', titulo: 'Manuales', detalle: 'Fichas y documentos' },
+  { clave: 'historial', icono: 'time-outline', titulo: 'Historial', detalle: 'Tus reportes anteriores', listo: true },
 ];
 
 /**
@@ -30,8 +36,20 @@ const MODULOS: { icono: keyof typeof Ionicons.glyphMap; titulo: string; detalle:
  * Los módulos (reporte, incidencias, objetivos, capacitaciones) llegan en las
  * etapas siguientes; por ahora se muestran como "Pronto".
  */
-export default function ExternoInicioScreen() {
-  const { vendedor, tiendas } = useTerrenoStore();
+export default function ExternoInicioScreen({ navigation }: Props) {
+  const { vendedor, tiendas, productos, reportesTienda, borradorReporte, iniciarReporte } = useTerrenoStore();
+  const semanaActual = semanaISO(fechaHoyChile());
+  const estaSemana = reportesTienda.filter((r) => r.semana === semanaActual).length;
+  const ultimo = reportesTienda[0];
+
+  function abrirModulo(clave: string) {
+    if (clave === 'historial') return navigation.navigate('MisReportes');
+    if (clave === 'reporte') {
+      // Retoma el reporte a medias si hay uno; si no, empieza uno nuevo.
+      if (!borradorReporte) iniciarReporte();
+      navigation.navigate('ReporteStock');
+    }
+  }
   const tienda = tiendas.find((t) => t.id === vendedor.tiendaId);
   // undefined = cargando; null = sin ejecutivo (o no se pudo leer)
   const [ejecutivo, setEjecutivo] = useState<Vendedor | null | undefined>(undefined);
@@ -75,16 +93,38 @@ export default function ExternoInicioScreen() {
           )}
         </View>
 
-        {/* Módulos (por ahora "Pronto") */}
+        {/* Resumen de reportes (E2). El objetivo de 8 llega en E4. */}
+        <View style={styles.resumen}>
+          <Text style={styles.resumenTexto}>
+            Esta semana: <Text style={styles.resumenNumero}>{estaSemana}</Text> {estaSemana === 1 ? 'reporte' : 'reportes'}
+          </Text>
+          <Text style={styles.resumenDetalle}>
+            {ultimo
+              ? `Último: ${new Date(ultimo.enviadoEn).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}`
+              : 'Todavía no hay reportes de tu tienda'}
+          </Text>
+        </View>
+
+        {/* Módulos: los que todavía no existen dicen "Pronto". */}
         <View style={styles.grilla}>
-          {MODULOS.map((m) => (
-            <View key={m.titulo} style={styles.modulo}>
-              <Ionicons name={m.icono} size={26} color={colors.inkFaint} />
-              <Text style={styles.moduloTitulo}>{m.titulo}</Text>
-              <Text style={styles.moduloDetalle}>{m.detalle}</Text>
-              <Text style={styles.pronto}>Pronto</Text>
-            </View>
-          ))}
+          {MODULOS.map((m) => {
+            const listo = m.listo && (m.clave !== 'reporte' || (tienda && productos.length > 0));
+            const titulo = m.clave === 'reporte' && borradorReporte ? 'Seguir reporte' : m.titulo;
+            const detalle = m.clave === 'reporte' && borradorReporte ? 'Tienes uno a medias' : m.detalle;
+            return (
+              <Pressable
+                key={m.clave}
+                disabled={!listo}
+                onPress={() => abrirModulo(m.clave)}
+                style={({ pressed }) => [styles.modulo, listo && styles.moduloListo, pressed && { opacity: 0.8 }]}
+              >
+                <Ionicons name={m.icono} size={26} color={listo ? colors.accent : colors.inkFaint} />
+                <Text style={[styles.moduloTitulo, listo && { color: colors.ink }]}>{titulo}</Text>
+                <Text style={styles.moduloDetalle}>{detalle}</Text>
+                {!m.listo ? <Text style={styles.pronto}>Pronto</Text> : null}
+              </Pressable>
+            );
+          })}
         </View>
 
         {/* Contactar a mi ejecutivo */}
@@ -157,7 +197,17 @@ const styles = StyleSheet.create({
   },
   tiendaNombre: { color: colors.accentInk, fontSize: 21, fontWeight: '700' },
   tiendaDireccion: { color: colors.accentInk, opacity: 0.85, fontSize: 14.5, marginTop: 4 },
-  grilla: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg },
+  resumen: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginTop: spacing.md,
+  },
+  resumenTexto: { fontSize: 16, color: colors.ink, fontWeight: '600' },
+  resumenNumero: { fontSize: 18, fontWeight: '800', color: colors.accent },
+  resumenDetalle: { fontSize: 14, color: colors.inkSoft, marginTop: 2 },
+  moduloListo: { borderColor: colors.accent, borderWidth: 1.5 },
+  grilla: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   modulo: {
     flexBasis: '48%',
     flexGrow: 1,

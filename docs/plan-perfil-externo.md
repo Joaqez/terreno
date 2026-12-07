@@ -147,6 +147,15 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - **Fotos repetidas:** huella de cada foto; si coincide con otra de la misma tienda, se avisa y queda marcada para quien revisa.
 - **Listo cuando** se completa un reporte en un celular de gama media en menos de 3 minutos, también con señal intermitente, sin duplicarse.
 
+**Estado (2026-12-07): construida, en el canal dev; reglas y preguntas sin publicar.** D1 = **unidades**.
+- Pasos (`ReporteStock` → `ReporteExhibidor` → `ReporteFotos` → `ReporteEnviar` → `ReporteEnviado`; barra "Paso X de N" + Cancelar en `BarraReporte.tsx`). Historial en `MisReportesScreen`. Se entra desde "Hacer reporte" / "Historial" del inicio del externo, que además muestra reportes de la semana y el último.
+- **Stock:** una fila por sabor del catálogo de la cadena, agrupado por línea, con casilleros Exhibidor y Bodega. Vacío = no informado (≠ 0). Hay que informar todo para seguir (la bodega no, si se marca "No pude revisar la bodega"); "0 en lo vacío" llena una línea. Marca quiebre (0 en total), reponer de bodega (0 en exhibidor, hay en bodega) e inventario bajo (si el producto tiene `stockMinimo`; todavía no hay pantalla para fijarlo).
+- **Exhibidor:** no se creó `preguntasExhibicion`; se reutiliza `preguntasMantencion` con `paraVendedores` / `paraTiendas` (casillas en `AdminChecklistScreen`). Mismas reglas: todas obligatorias, un "No" pide comentario.
+- **Fotos:** 1 a 5, se suben al tomarlas a `reportes/<uid>/<reporteId>/`. Huella SHA-256: la misma foto dos veces en un reporte no se acepta; si ya estaba en otro reporte de la tienda queda `repetida: true`.
+- **Borrador** en el celular (AsyncStorage, `src/lib/reportes.ts`): se retoma si se cierra la app. El id del reporte se genera al empezar y se envía por la cola offline, así un reintento no lo duplica.
+- El reporte guarda `semana` (ISO, hora de Chile) para E4. Nunca toca Bsale ni genera pedidos.
+- Reglas: 123 pruebas (21 nuevas).
+
 ### E3 — Revisión y vista del vendedor (M) · necesita D2, D4
 - Panel y vendedor asignado: listado "por revisar", detalle (fotos, stock, exhibidor), y botones Aprobar, Rechazar (motivo obligatorio) y Pedir corrección (motivo obligatorio). El externo corrige el mismo reporte.
 - Al aprobar se actualiza `ultimoInventario` (si D4 = sí).

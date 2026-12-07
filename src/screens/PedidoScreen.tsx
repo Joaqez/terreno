@@ -5,6 +5,7 @@ import { PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
 import { colors, radius, spacing } from '../theme';
 import { agruparPorLinea, productosParaTienda } from '../lib/catalogo';
 import { useTerrenoStore } from '../lib/store';
+import { enVisitas } from '../lib/reportes';
 import { RootStackParamList } from '../navigation/types';
 import { ItemPedido, Producto } from '../types';
 
@@ -104,7 +105,7 @@ export default function PedidoScreen({ navigation, route }: Props) {
       cantidad: cantidades[p.id],
     }));
     actualizarBorrador({ pedido });
-    navigation.navigate(preguntasMantencion.some((p) => p.activa) ? 'Checklist' : 'FotoDespues', {
+    navigation.navigate(preguntasMantencion.some(enVisitas) ? 'Checklist' : 'FotoDespues', {
       tiendaId,
       tipo: 'venta',
     });

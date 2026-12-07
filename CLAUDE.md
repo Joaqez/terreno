@@ -628,7 +628,13 @@ app. **No está implementado ni diseñado todavía.** Antes de construirlo:
   vendedor asignado a la tienda, con el teléfono que el supervisor carga en
   el detalle del vendedor); los módulos (reporte, incidencias, objetivos,
   capacitaciones) llegan en E2–E6. Las reglas le dejan leer solo su tienda,
-  el catálogo, su perfil y el de su ejecutivo. Cualquier cuenta se puede
+  el catálogo, su perfil y el de su ejecutivo. **Reporte de tienda (E2,
+  2026-12-07):** la persona de tienda cuenta **unidades** por sabor en
+  exhibidor y bodega (vacío = no informado ≠ 0), responde el estado del
+  exhibidor (preguntas del checklist marcadas "Reporte de tiendas" en el
+  panel: `preguntasMantencion` ahora tiene `paraVendedores`/`paraTiendas`),
+  sube 1 a 5 fotos (detecta repetidas) y envía. Colección `reportesTienda`;
+  es inventario declarado, no toca Bsale. Detalle en el plan, E2. Cualquier cuenta se puede
   desactivar desde el panel (`activo: false`, no se borra), y los cambios de
   acceso quedan en la colección `auditoria`.
 - Las reglas de Firestore y Storage (`firestore.rules`, `storage.rules`) se

@@ -21,5 +21,14 @@ service firebase.storage {
         && request.resource.size < 20 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
     }
+
+    // Fotos del reporte de tienda (E2): reportes/<uid>/<reporteId>/... Cada
+    // persona sube y lee solo en su carpeta; el panel las ve por su URL.
+    match /reportes/{uid}/{resto=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.size < 20 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
   }
 }
