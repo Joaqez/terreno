@@ -170,6 +170,13 @@ service cloud.firestore {
       allow delete: if esSupervisor();
     }
 
+    // Configuración del objetivo de las tiendas (E4): la leen todos los que
+    // entran (la persona de tienda ve su avance), la cambia un supervisor.
+    match /objetivos/{objetivoId} {
+      allow read: if esInterno() || esExterno();
+      allow write: if esSupervisor();
+    }
+
     // Checklist de mantención: lo editan los supervisores desde el panel. Las
     // personas de tienda lo leen para el paso "Exhibidor" del reporte (E2).
     match /preguntasMantencion/{preguntaId} {

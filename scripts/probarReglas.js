@@ -227,6 +227,17 @@ const FIRESTORE = [
   }),
   caso('externo NO borra reportes', NO, 'externo', 'delete', 'reportesTienda/r1', { actual: reporte() }),
 
+  // Objetivos (E4)
+  caso('externo lee la configuración del objetivo', SI, 'externo', 'get', 'objetivos/actual'),
+  caso('vendedor lee la configuración del objetivo', SI, 'vendedor', 'get', 'objetivos/actual'),
+  caso('cuenta sin perfil NO lee el objetivo', NO, 'sinPerfil', 'get', 'objetivos/actual'),
+  caso('externo NO cambia el objetivo', NO, 'externo', 'update', 'objetivos/actual', {
+    actual: { reportesRequeridos: 8 },
+    nuevo: { reportesRequeridos: 1 },
+  }),
+  caso('vendedor NO cambia el objetivo', NO, 'vendedor', 'create', 'objetivos/actual', { nuevo: { reportesRequeridos: 1 } }),
+  caso('supervisor cambia el objetivo', SI, 'supervisor', 'create', 'objetivos/actual', { nuevo: { reportesRequeridos: 8 } }),
+
   // Revisión (E3): solo supervisores; el autor reenvía correcciones.
   caso('supervisor aprueba un reporte', SI, 'supervisor', 'update', 'reportesTienda/r1', {
     actual: reporte(),

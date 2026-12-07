@@ -6,10 +6,13 @@ import InventarioResumen from '../components/InventarioResumen';
 import JefeTiendaModal from '../components/JefeTiendaModal';
 import VisitaFila, { formatearFecha, formatearHora } from '../components/VisitaFila';
 import { FilaReporte } from './AdminReportesScreen';
+import TarjetaObjetivo from '../components/TarjetaObjetivo';
+import { calcularAvance } from '../lib/objetivos';
+import { semanaISO } from '../lib/reportes';
 import { JefeTienda } from '../types';
 import { colors, radius, spacing } from '../theme';
 import { avisar } from '../lib/avisos';
-import { nombreVisible, useTerrenoStore } from '../lib/store';
+import { fechaHoyChile, nombreVisible, useTerrenoStore } from '../lib/store';
 import { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AdminTiendaDetalle'>;
@@ -26,6 +29,7 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
     jefesTienda,
     reportesAdmin,
     cargarReportesAdmin,
+    configObjetivo,
   } = useTerrenoStore();
   const tienda = tiendas.find((t) => t.id === tiendaId);
   const [mostrarSelector, setMostrarSelector] = React.useState(false);
@@ -201,6 +205,15 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
         ) : (
           <Text style={styles.infoValor}>Todavía no se registra qué productos hay en esta tienda.</Text>
         )}
+
+        {/* Objetivo de la tienda (E4): solo si alguien de la tienda tiene cuenta. */}
+        {personasTienda.length ? (
+          <TarjetaObjetivo
+            titulo="Objetivo de la tienda"
+            avance={calcularAvance(reportesDeTienda, configObjetivo, semanaISO(fechaHoyChile()))}
+            reconocimiento={configObjetivo.reconocimiento}
+          />
+        ) : null}
 
         {/* Reportes de las personas de la tienda (E3). */}
         <Text style={styles.etiqueta}>Reportes de la tienda ({reportesDeTienda.length})</Text>

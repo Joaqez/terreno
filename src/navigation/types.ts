@@ -26,6 +26,9 @@ export type RootStackParamList = {
   // Panel: reportes de las personas de tienda (E3)
   AdminReportes: undefined;
   AdminReporteDetalle: { reporteId: string };
+  // Objetivos de las tiendas (E4)
+  AdminObjetivos: undefined;
+  MisObjetivos: undefined;
   // Persona de tienda (perfil externo): reporte de tienda (E2)
   ReporteStock: undefined;
   ReporteExhibidor: undefined;

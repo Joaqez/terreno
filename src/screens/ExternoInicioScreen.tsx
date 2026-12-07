@@ -7,6 +7,8 @@ import { Screen, Subtitle, Title } from '../components/ui';
 import { cadenaDeTienda } from '../lib/catalogo';
 import { linkCorreo, linkLlamar, linkWhatsApp } from '../lib/contacto';
 import { auth } from '../lib/firebase';
+import TarjetaObjetivo from '../components/TarjetaObjetivo';
+import { calcularAvance } from '../lib/objetivos';
 import { semanaISO } from '../lib/reportes';
 import { fechaHoyChile, leerPerfil, nombreVisible, primerNombre, useTerrenoStore } from '../lib/store';
 import { RootStackParamList } from '../navigation/types';
@@ -24,7 +26,7 @@ const NOMBRE_CADENA = { copec: 'Copec', shell: 'Shell', aramco: 'Aramco', otra: 
 const MODULOS: { clave: string; icono: keyof typeof Ionicons.glyphMap; titulo: string; detalle: string; listo?: boolean }[] = [
   { clave: 'reporte', icono: 'clipboard-outline', titulo: 'Hacer reporte', detalle: 'Stock y estado del exhibidor', listo: true },
   { clave: 'problema', icono: 'alert-circle-outline', titulo: 'Reportar un problema', detalle: 'Exhibidor, luces, productos' },
-  { clave: 'objetivos', icono: 'trophy-outline', titulo: 'Mis objetivos', detalle: 'Tu avance del ciclo' },
+  { clave: 'objetivos', icono: 'trophy-outline', titulo: 'Mis objetivos', detalle: 'Tu avance del ciclo', listo: true },
   { clave: 'capacitaciones', icono: 'school-outline', titulo: 'Capacitaciones', detalle: 'Cursos y cuestionarios' },
   { clave: 'manuales', icono: 'document-text-outline', titulo: 'Manuales', detalle: 'Fichas y documentos' },
   { clave: 'historial', icono: 'time-outline', titulo: 'Historial', detalle: 'Tus reportes anteriores', listo: true },
@@ -38,13 +40,14 @@ const MODULOS: { clave: string; icono: keyof typeof Ionicons.glyphMap; titulo: s
  */
 export default function ExternoInicioScreen({ navigation }: Props) {
   const { vendedor, tiendas, productos, reportesTienda, borradorReporte, iniciarReporte } = useTerrenoStore();
-  const semanaActual = semanaISO(fechaHoyChile());
-  const estaSemana = reportesTienda.filter((r) => r.semana === semanaActual).length;
+  const configObjetivo = useTerrenoStore((s) => s.configObjetivo);
+  const avance = calcularAvance(reportesTienda, configObjetivo, semanaISO(fechaHoyChile()));
   const ultimo = reportesTienda[0];
   const porCorregir = reportesTienda.filter((r) => r.estado === 'requiere_correccion' && r.autorId === vendedor.id).length;
 
   function abrirModulo(clave: string) {
     if (clave === 'historial') return navigation.navigate('MisReportes');
+    if (clave === 'objetivos') return navigation.navigate('MisObjetivos');
     if (clave === 'reporte') {
       // Retoma el reporte a medias si hay uno; si no, empieza uno nuevo.
       if (!borradorReporte) iniciarReporte();
@@ -104,17 +107,15 @@ export default function ExternoInicioScreen({ navigation }: Props) {
           </Pressable>
         ) : null}
 
-        {/* Resumen de reportes (E2). El objetivo de 8 llega en E4. */}
-        <View style={styles.resumen}>
-          <Text style={styles.resumenTexto}>
-            Esta semana: <Text style={styles.resumenNumero}>{estaSemana}</Text> {estaSemana === 1 ? 'reporte' : 'reportes'}
-          </Text>
-          <Text style={styles.resumenDetalle}>
-            {ultimo
-              ? `Último: ${new Date(ultimo.enviadoEn).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}`
-              : 'Todavía no hay reportes de tu tienda'}
-          </Text>
-        </View>
+        {/* Objetivo de la tienda (E4). */}
+        <Pressable onPress={() => navigation.navigate('MisObjetivos')}>
+          <TarjetaObjetivo avance={avance} reconocimiento={configObjetivo.reconocimiento} />
+        </Pressable>
+        <Text style={styles.ultimo}>
+          {ultimo
+            ? `Último reporte: ${new Date(ultimo.enviadoEn).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}`
+            : 'Todavía no hay reportes de tu tienda'}
+        </Text>
 
         {/* Módulos: los que todavía no existen dicen "Pronto". */}
         <View style={styles.grilla}>
@@ -211,6 +212,7 @@ const styles = StyleSheet.create({
   corregir: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md },
   corregirTitulo: { fontSize: 16, fontWeight: '700', color: colors.danger },
   corregirTexto: { fontSize: 14, color: colors.ink, marginTop: 2 },
+  ultimo: { fontSize: 13.5, color: colors.inkSoft, marginTop: spacing.sm, textAlign: 'center' },
   resumen: {
     backgroundColor: colors.accentSoft,
     borderRadius: radius.md,

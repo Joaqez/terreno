@@ -61,6 +61,7 @@ export default function AdminTiendasScreen({ navigation }: Props) {
           title={reportesPorRevisar.length ? `Reportes de tiendas (${reportesPorRevisar.length} por revisar) →` : 'Reportes de tiendas →'}
           onPress={() => navigation.navigate('AdminReportes')}
         />
+        <TextLink title="Objetivos de las tiendas →" onPress={() => navigation.navigate('AdminObjetivos')} />
         <TextLink title="Jefes de tienda →" onPress={() => navigation.navigate('AdminJefes')} />
         <TextLink
           title={solicitudesPendientes > 0 ? `Ver vendedores (${solicitudesPendientes} solicitudes) →` : 'Ver vendedores →'}

@@ -13,7 +13,9 @@ import { useTerrenoStore } from '../lib/store';
 import { colors, spacing } from '../theme';
 import AdminChecklistScreen from '../screens/AdminChecklistScreen';
 import AdminJefeDetalleScreen from '../screens/AdminJefeDetalleScreen';
+import AdminObjetivosScreen from '../screens/AdminObjetivosScreen';
 import AdminReporteDetalleScreen from '../screens/AdminReporteDetalleScreen';
+import MisObjetivosScreen from '../screens/MisObjetivosScreen';
 import AdminReportesScreen from '../screens/AdminReportesScreen';
 import AdminJefesScreen from '../screens/AdminJefesScreen';
 import AdminTiendaDetalleScreen from '../screens/AdminTiendaDetalleScreen';
@@ -51,7 +53,7 @@ import { RootStackParamList } from './types';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 /** Pantallas que existen para la persona de tienda (perfil externo). */
-const RUTAS_EXTERNO: (keyof RootStackParamList)[] = ['Home', ...PASOS_REPORTE, 'ReporteEnviado', 'MisReportes'];
+const RUTAS_EXTERNO: (keyof RootStackParamList)[] = ['Home', ...PASOS_REPORTE, 'ReporteEnviado', 'MisReportes', 'MisObjetivos'];
 
 /** Pasos de una visita presencial: llevan "Cancelar" arriba y no se puede
  * entrar a ellos directo por dirección si no hay una visita en curso. */
@@ -105,6 +107,8 @@ const linking: LinkingOptions<RootStackParamList> = {
       AdminChecklist: 'admin/checklist',
       AdminReportes: 'admin/reportes',
       AdminReporteDetalle: 'admin/reporte',
+      AdminObjetivos: 'admin/objetivos',
+      MisObjetivos: 'objetivos',
       ReporteStock: 'reporte/stock',
       ReporteExhibidor: 'reporte/exhibidor',
       ReporteFotos: 'reporte/fotos',
@@ -195,6 +199,7 @@ export default function RootNavigator({ autenticado }: { autenticado: boolean })
               options={{ headerShown: false, gestureEnabled: false }}
             />
             <Stack.Screen name="MisReportes" component={MisReportesScreen} options={{ title: '' }} />
+            <Stack.Screen name="MisObjetivos" component={MisObjetivosScreen} options={{ title: '' }} />
           </>
         ) : autenticado ? (
           <>
@@ -251,6 +256,7 @@ export default function RootNavigator({ autenticado }: { autenticado: boolean })
             <Stack.Screen name="AdminChecklist" component={AdminChecklistScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminReportes" component={AdminReportesScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminReporteDetalle" component={AdminReporteDetalleScreen} options={{ title: '' }} />
+            <Stack.Screen name="AdminObjetivos" component={AdminObjetivosScreen} options={{ title: '' }} />
             <Stack.Screen name="TiendasRegion" component={TiendasRegionScreen} options={{ title: '' }} />
             <Stack.Screen name="ObservacionRegion" component={ObservacionRegionScreen} options={{ title: '' }} />
           </>

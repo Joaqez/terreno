@@ -14,6 +14,7 @@ import {
 import { db } from './firebase';
 import { escribirConCola, guardarCache, leerCache, reintentarPendientes } from './offline';
 import { productosParaTienda } from './catalogo';
+import { ConfigObjetivo, OBJETIVO_POR_DEFECTO } from './objetivos';
 import { BorradorReporte, guardarBorradorReporte, leerBorradorReporte, presenciaDeStock, semanaISO } from './reportes';
 import {
   EventoAuditoria,
@@ -139,6 +140,7 @@ let unsubPreguntas: Unsubscribe | null = null;
 let unsubSolicitudes: Unsubscribe | null = null;
 let unsubReportes: Unsubscribe | null = null;
 let unsubPorRevisar: Unsubscribe | null = null;
+let unsubObjetivo: Unsubscribe | null = null;
 
 type SetEstado = (parcial: Partial<TerrenoState>) => void;
 
@@ -156,6 +158,8 @@ function detenerEscuchas() {
   unsubPreguntas = null;
   unsubReportes?.();
   unsubReportes = null;
+  unsubObjetivo?.();
+  unsubObjetivo = null;
   escuchando = null;
 }
 
@@ -191,6 +195,11 @@ function escucharSegunRol(set: SetEstado, rol: RolVendedor, tiendaId?: string) {
         .map((d) => ({ id: d.id, ...d.data() }) as PreguntaMantencion)
         .sort((a, b) => a.orden - b.orden),
     });
+  });
+
+  // Configuración del objetivo de las tiendas (E4). Sin documento = valores por defecto.
+  unsubObjetivo = onSnapshot(doc(db, 'objetivos', 'actual'), (snap) => {
+    set({ configObjetivo: { ...OBJETIVO_POR_DEFECTO, ...(snap.data() as Partial<ConfigObjetivo> | undefined) } });
   });
 
   if (rol === 'externo') {
@@ -324,6 +333,11 @@ interface TerrenoState {
   cargandoReportesAdmin: boolean;
   cargarReportesAdmin: () => Promise<void>;
   revisarReporte: (reporte: ReporteTienda, estado: RevisionReporte['estado'], motivo: string) => void;
+
+  // ---- Objetivos de las tiendas (E4) ----
+  configObjetivo: ConfigObjetivo;
+  /** Solo supervisores (lo exigen las reglas). */
+  guardarConfigObjetivo: (cambios: Partial<ConfigObjetivo>) => void;
   rechazarSolicitud: (solicitud: SolicitudAcceso) => void;
 }
 
@@ -347,6 +361,13 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
   reportesPorRevisar: [],
   reportesAdmin: [],
   cargandoReportesAdmin: false,
+  configObjetivo: OBJETIVO_POR_DEFECTO,
+
+  guardarConfigObjetivo: (cambios) => {
+    const configObjetivo = { ...get().configObjetivo, ...cambios };
+    set({ configObjetivo });
+    escribirConCola('objetivos', 'actual', 'set', configObjetivo);
+  },
 
   setVendedorAutenticado: (usuario) => {
     set({
