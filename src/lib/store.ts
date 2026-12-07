@@ -897,7 +897,9 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       estado,
       motivo: motivo.trim(),
       porId: vendedor.id,
-      porNombre: vendedor.nombre,
+      // El nombre corregido en el panel si existe; si la cuenta solo tiene el
+      // correo, la parte antes de la @ (como en el resto del panel).
+      porNombre: nombreVisible(get().vendedoresDisponibles.find((v) => v.id === vendedor.id) ?? vendedor),
       en: new Date().toISOString(),
       version: reporte.version,
     };
