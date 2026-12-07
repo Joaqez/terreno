@@ -616,10 +616,21 @@ app. **No está implementado ni diseñado todavía.** Antes de construirlo:
   `AdminVendedoresScreen` ("Solicitudes de acceso"), lo que crea su perfil
   en `vendedores` con el rol elegido; si la aprueban con la app abierta,
   entra sola. El Inicio del supervisor avisa cuando hay solicitudes. Las de
-  personas de tiendas no se pueden aprobar hasta que exista el perfil
-  externo (E1 del plan). También hay "¿Olvidaste tu contraseña?" (correo de
+  personas de tiendas se aprueban eligiendo su tienda (perfil externo, ver
+  "Perfil de tienda" abajo). También hay "¿Olvidaste tu contraseña?" (correo de
   Firebase Auth, gratis). Ya no hace falta crear cuentas en la consola de
   Firebase. El nombre se corrige desde el panel (campo "Nombre").
+- **Perfil de tienda (`rol: 'externo'`, E1, 2026-12-07)** — persona que
+  trabaja en una tienda (jefe o vendedor de punto de venta de Copec, Shell,
+  Aramco). Plan completo en `docs/plan-perfil-externo.md`. **Una tienda por
+  persona** (`Vendedor.tiendaId`); piloto con las tiendas `-prueba`. Solo ve
+  `ExternoInicioScreen` (su tienda y el contacto de su ejecutivo = el
+  vendedor asignado a la tienda, con el teléfono que el supervisor carga en
+  el detalle del vendedor); los módulos (reporte, incidencias, objetivos,
+  capacitaciones) llegan en E2–E6. Las reglas le dejan leer solo su tienda,
+  el catálogo, su perfil y el de su ejecutivo. Cualquier cuenta se puede
+  desactivar desde el panel (`activo: false`, no se borra), y los cambios de
+  acceso quedan en la colección `auditoria`.
 - Las reglas de Firestore y Storage (`firestore.rules`, `storage.rules`) se
   basan en el rol del perfil — ver "Seguridad en el servidor" en "Panel de
   administración".

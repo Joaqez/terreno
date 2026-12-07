@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
-import { JefeTienda, JornadaVendedor, PreguntaMantencion, Producto, Tienda, Visita } from '../types';
+import { JefeTienda, JornadaVendedor, PreguntaMantencion, Producto, RolVendedor, Tienda, Visita } from '../types';
 
 /**
  * El SDK de Firebase para JavaScript no soporta persistencia offline real de
@@ -27,6 +27,9 @@ function sinUndefined<T extends object>(obj: T): T {
 // ---- Caché de lectura ----
 
 interface CacheVendedor {
+  /** Rol con que se abrió la última vez (desde 2026-12-07): define qué se
+   * escucha al abrir sin señal. Opcional: las cachés antiguas no lo traen. */
+  perfil?: { rol: RolVendedor; tiendaId?: string };
   tiendas: Tienda[];
   /** Opcional: las cachés guardadas antes de existir el catálogo no lo traen. */
   productos?: Producto[];

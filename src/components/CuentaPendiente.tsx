@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DatosSolicitud, enviarSolicitud, mensajeErrorCuenta, useEnvioSolicitud } from '../lib/cuentas';
 import { auth, db } from '../lib/firebase';
-import { useTerrenoStore } from '../lib/store';
+import { perfilHabilitado, useTerrenoStore } from '../lib/store';
 import { colors, spacing } from '../theme';
 import { SolicitudAcceso } from '../types';
 import CamposSolicitud, { solicitudCompleta } from './CamposSolicitud';
@@ -40,7 +40,7 @@ export default function CuentaPendiente() {
         setDesactivada(true);
         return;
       }
-      if (perfil.rol === 'vendedor' || perfil.rol === 'supervisor') {
+      if (perfilHabilitado(perfil)) {
         // Aprobada: entra a la app sin tener que salir y volver a ingresar.
         const store = useTerrenoStore.getState();
         store.setVendedorAutenticado(usuario);

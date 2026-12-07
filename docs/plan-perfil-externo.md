@@ -132,6 +132,15 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Datos de prueba: un externo de prueba en `copec-prueba`. Se filtran de los listados igual que hoy las tiendas `-prueba`.
 - **Listo cuando** el supervisor crea la cuenta, la persona elige su contraseña desde el correo, entra y ve solo su tienda.
 
+**Estado (2026-12-07): construida, en el canal dev; reglas publicadas (Firestore `85db13e1-abea-4396-9e69-64dd9536dc63`, Storage `8acff019-bdbf-44b3-9aad-6fcdd733547a`; las de E0 eran `a979e0ac-…` / `cbedccb1-…`). App de producción sin E1 todavía.** Decisiones: piloto con las tiendas `-prueba` (D6); **una tienda por persona**; entran con su correo (D3, por ahora).
+- Las cuentas no las crea el supervisor: la persona se registra ("Crear cuenta" de E0, marcando "En una tienda") y el supervisor la aprueba con **"Aprobar y elegir su tienda"** (`SelectorTienda.tsx`, las `-prueba` salen primero). Eso crea el perfil `rol: 'externo'` + `tiendaId`.
+- Perfil externo: `ExternoInicioScreen` (su tienda, cadena, módulos marcados "Pronto" y su ejecutivo con WhatsApp / Llamar / Correo). Es la única pantalla de su navegación; cualquier otra dirección lo devuelve ahí.
+- Carga por rol (`escucharSegunRol()` en `store.ts`): el externo escucha solo su tienda y el catálogo. El rol queda en la caché para abrir sin señal; sin caché se espera al perfil antes de mostrar la app.
+- Panel: vendedores separados en "Equipo Brand On" y "Personas de tiendas"; en el detalle, "Su tienda" (cambiar), "Teléfono" para internos (lo ve el externo) y "Desactivar / Reactivar cuenta" para todos. La ficha de tienda lista sus personas con cuenta; el selector de vendedor asignado ya no muestra externos.
+- `auditoria`: aprobar, rechazar, cambiar rol, cambiar tienda, desactivar, reactivar.
+- Reglas: 102 pruebas (27 nuevas). El externo lee su tienda (de a un documento), el catálogo completo (no trae precios; la app filtra por cadena), su perfil y el de su ejecutivo; nada más.
+- Pendiente para después: enlazar la cuenta con un jefe de `jefesTienda`; si se le cambia la tienda o se desactiva con la app abierta, el cambio se ve al volver a abrirla.
+
 ### E2 — Reporte de tienda (L) · necesita D1
 - Pasos: stock por SKU del catálogo de la cadena, agrupado por línea como hoy, con exhibición y bodega, total calculado, quiebre (0 en ambos) y "hay en bodega, falta en exhibición"; exhibidor con `preguntasExhibicion`; fotos (varias, comprimidas, con fecha, reemplazables); observaciones; resumen y enviar.
 - Borrador local y cola sin señal (reutiliza `offline.ts`). Envío idempotente (§2.3).

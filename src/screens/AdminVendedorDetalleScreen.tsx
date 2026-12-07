@@ -1,6 +1,7 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import SelectorTienda from '../components/SelectorTienda';
 import { Field, PrimaryButton, Screen, Subtitle, TextLink, Title } from '../components/ui';
 import { colors, radius, spacing } from '../theme';
 import { avisar } from '../lib/avisos';
@@ -11,7 +12,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AdminVendedorDetalle'>;
 
 export default function AdminVendedorDetalleScreen({ navigation, route }: Props) {
   const { vendedorId } = route.params;
-  const { vendedoresDisponibles, tiendas, actualizarVendedor, actualizarTienda } = useTerrenoStore();
+  const { vendedor: yo, vendedoresDisponibles, tiendas, actualizarVendedor, actualizarTienda } = useTerrenoStore();
   const vendedor = vendedoresDisponibles.find((v) => v.id === vendedorId);
   // Lista de tiendas del vendedor (2026-11-30): "Quitar" la deja sin asignar
   // (no borra la tienda). Con la ruta en vivo, le desaparece de la ruta al
@@ -22,6 +23,9 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
   const [quitandoId, setQuitandoId] = useState<string | null>(null);
   const [minimoTexto, setMinimoTexto] = useState(String(vendedor?.minimoDiario ?? 0));
   const [nombreTexto, setNombreTexto] = useState(vendedor?.nombre.includes('@') ? '' : (vendedor?.nombre ?? ''));
+  const [telefonoTexto, setTelefonoTexto] = useState(vendedor?.telefono ?? '');
+  const [eligiendoTienda, setEligiendoTienda] = useState(false);
+  const [confirmandoDesactivar, setConfirmandoDesactivar] = useState(false);
 
   if (!vendedor) {
     return (
@@ -30,6 +34,10 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
       </Screen>
     );
   }
+
+  const esExterno = vendedor.rol === 'externo';
+  const desactivada = vendedor.activo === false;
+  const suTienda = tiendas.find((t) => t.id === vendedor.tiendaId);
 
   function guardarMinimo() {
     const numero = parseInt(minimoTexto, 10);
@@ -46,11 +54,34 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
     avisar('Nombre guardado');
   }
 
+  function guardarTelefono() {
+    const telefono = telefonoTexto.trim();
+    if (telefono === (vendedor!.telefono ?? '')) return;
+    actualizarVendedor(vendedorId, { telefono });
+    avisar('Teléfono guardado');
+  }
+
   return (
     <Screen>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       <Title>{nombreVisible(vendedor)}</Title>
-      <Subtitle>{vendedor.email}</Subtitle>
+      <Subtitle>
+        {vendedor.email}
+        {esExterno ? ' · persona de tienda' : ''}
+      </Subtitle>
+
+      {desactivada ? (
+        <View style={styles.aviso}>
+          <Text style={styles.avisoTexto}>Cuenta desactivada: no puede entrar a la app.</Text>
+          <TextLink
+            title="Reactivar cuenta"
+            onPress={() => {
+              actualizarVendedor(vendedorId, { activo: true });
+              avisar('Cuenta reactivada');
+            }}
+          />
+        </View>
+      ) : null}
 
       {/* Algunas cuentas tienen el correo como nombre; aquí se corrige. */}
       <Field
@@ -63,78 +94,144 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
         hint={vendedor.nombre.includes('@') ? 'Esta cuenta todavía no tiene nombre: se muestra la parte del correo.' : undefined}
       />
 
-      <Text style={styles.etiqueta}>Rol</Text>
-      <View style={styles.filaBotones}>
-        <Pressable
-          style={[styles.pill, vendedor.rol === 'vendedor' && styles.pillActiva]}
-          onPress={() => {
-            actualizarVendedor(vendedorId, { rol: 'vendedor' });
-            avisar('Rol: vendedor');
-          }}
-        >
-          <Text style={[styles.pillTexto, vendedor.rol === 'vendedor' && styles.pillTextoActivo]}>Vendedor</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.pill, vendedor.rol === 'supervisor' && styles.pillActiva]}
-          onPress={() => {
-            actualizarVendedor(vendedorId, { rol: 'supervisor' });
-            avisar('Rol: supervisor');
-          }}
-        >
-          <Text style={[styles.pillTexto, vendedor.rol === 'supervisor' && styles.pillTextoActivo]}>Supervisor</Text>
-        </Pressable>
-      </View>
-
-      <Text style={styles.etiqueta}>Meta de tiendas mínimas por día</Text>
-      <Field
-        label="Meta diaria"
-        placeholder="0 = sin fijar (usa el total asignado)"
-        keyboardType="numeric"
-        value={minimoTexto}
-        onChangeText={setMinimoTexto}
-        onBlur={guardarMinimo}
-        hint="0 significa que la meta será el total de tiendas asignadas."
-      />
-      <PrimaryButton title="Guardar meta" onPress={guardarMinimo} />
-
-      <Text style={styles.etiqueta}>Tiendas asignadas ({tiendasAsignadas.length})</Text>
-      <Text style={styles.info}>Para asignarle una tienda, búscala en "Administración de tiendas".</Text>
-      {tiendasAsignadas.length === 0 ? (
-        <Text style={[styles.info, styles.vacio]}>No tiene tiendas asignadas.</Text>
+      {esExterno ? (
+        <>
+          {/* Persona de tienda (E1): ve solo esta tienda. */}
+          <Text style={styles.etiqueta}>Su tienda</Text>
+          <Pressable style={styles.selector} onPress={() => setEligiendoTienda(true)}>
+            <Text style={styles.selectorTexto}>{suTienda ? suTienda.nombre : (vendedor.tiendaId ?? 'Sin tienda')}</Text>
+            <Text style={styles.selectorAyuda}>Solo ve esta tienda. Toca para cambiarla.</Text>
+          </Pressable>
+          {suTienda ? (
+            <TextLink title="Ver tienda →" onPress={() => navigation.navigate('AdminTiendaDetalle', { tiendaId: suTienda.id })} />
+          ) : null}
+          <SelectorTienda
+            visible={eligiendoTienda}
+            titulo={`Tienda de ${nombreVisible(vendedor)}`}
+            seleccionadaId={vendedor.tiendaId}
+            onCerrar={() => setEligiendoTienda(false)}
+            onElegir={(t) => {
+              setEligiendoTienda(false);
+              if (t.id === vendedor.tiendaId) return;
+              actualizarVendedor(vendedorId, { tiendaId: t.id });
+              avisar(`Ahora ve ${t.nombre}`);
+            }}
+          />
+        </>
       ) : (
-        <View style={styles.lista}>
-          {tiendasAsignadas.map((t, i) => (
-            <View key={t.id} style={[styles.fila, i > 0 && styles.filaBorde]}>
-              <Pressable
-                style={styles.filaTexto}
-                onPress={() => navigation.navigate('AdminTiendaDetalle', { tiendaId: t.id })}
-              >
-                <Text style={styles.tiendaNombre}>{t.nombre}</Text>
-                <Text style={styles.tiendaComuna}>
-                  {t.comuna}
-                  {t.esMinima ? '' : ' · región'}
-                </Text>
-              </Pressable>
-              {quitandoId === t.id ? (
-                <View style={styles.confirmar}>
-                  <TextLink
-                    title="Sí, quitar"
-                    tone="danger"
-                    onPress={() => {
-                      actualizarTienda(t.id, { vendedorAsignadoId: '' });
-                      setQuitandoId(null);
-                      avisar(`${t.nombre} quedó sin asignar`);
-                    }}
-                  />
-                  <TextLink title="No" onPress={() => setQuitandoId(null)} />
+        <>
+          <Field
+            label="Teléfono"
+            placeholder="Ej: 9 1234 5678"
+            keyboardType="phone-pad"
+            value={telefonoTexto}
+            onChangeText={setTelefonoTexto}
+            onBlur={guardarTelefono}
+            onSubmitEditing={guardarTelefono}
+            hint="Lo ven las personas de las tiendas que tiene asignadas, para llamarlo o escribirle por WhatsApp."
+          />
+
+          <Text style={styles.etiqueta}>Rol</Text>
+          <View style={styles.filaBotones}>
+            <Pressable
+              style={[styles.pill, vendedor.rol === 'vendedor' && styles.pillActiva]}
+              onPress={() => {
+                actualizarVendedor(vendedorId, { rol: 'vendedor' });
+                avisar('Rol: vendedor');
+              }}
+            >
+              <Text style={[styles.pillTexto, vendedor.rol === 'vendedor' && styles.pillTextoActivo]}>Vendedor</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.pill, vendedor.rol === 'supervisor' && styles.pillActiva]}
+              onPress={() => {
+                actualizarVendedor(vendedorId, { rol: 'supervisor' });
+                avisar('Rol: supervisor');
+              }}
+            >
+              <Text style={[styles.pillTexto, vendedor.rol === 'supervisor' && styles.pillTextoActivo]}>Supervisor</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.etiqueta}>Meta de tiendas mínimas por día</Text>
+          <Field
+            label="Meta diaria"
+            placeholder="0 = sin fijar (usa el total asignado)"
+            keyboardType="numeric"
+            value={minimoTexto}
+            onChangeText={setMinimoTexto}
+            onBlur={guardarMinimo}
+            hint="0 significa que la meta será el total de tiendas asignadas."
+          />
+          <PrimaryButton title="Guardar meta" onPress={guardarMinimo} />
+
+          <Text style={styles.etiqueta}>Tiendas asignadas ({tiendasAsignadas.length})</Text>
+          <Text style={styles.info}>Para asignarle una tienda, búscala en "Administración de tiendas".</Text>
+          {tiendasAsignadas.length === 0 ? (
+            <Text style={[styles.info, styles.vacio]}>No tiene tiendas asignadas.</Text>
+          ) : (
+            <View style={styles.lista}>
+              {tiendasAsignadas.map((t, i) => (
+                <View key={t.id} style={[styles.fila, i > 0 && styles.filaBorde]}>
+                  <Pressable
+                    style={styles.filaTexto}
+                    onPress={() => navigation.navigate('AdminTiendaDetalle', { tiendaId: t.id })}
+                  >
+                    <Text style={styles.tiendaNombre}>{t.nombre}</Text>
+                    <Text style={styles.tiendaComuna}>
+                      {t.comuna}
+                      {t.esMinima ? '' : ' · región'}
+                    </Text>
+                  </Pressable>
+                  {quitandoId === t.id ? (
+                    <View style={styles.confirmar}>
+                      <TextLink
+                        title="Sí, quitar"
+                        tone="danger"
+                        onPress={() => {
+                          actualizarTienda(t.id, { vendedorAsignadoId: '' });
+                          setQuitandoId(null);
+                          avisar(`${t.nombre} quedó sin asignar`);
+                        }}
+                      />
+                      <TextLink title="No" onPress={() => setQuitandoId(null)} />
+                    </View>
+                  ) : (
+                    <TextLink title="Quitar" tone="danger" onPress={() => setQuitandoId(t.id)} />
+                  )}
                 </View>
-              ) : (
-                <TextLink title="Quitar" tone="danger" onPress={() => setQuitandoId(t.id)} />
-              )}
+              ))}
             </View>
-          ))}
-        </View>
+          )}
+        </>
       )}
+
+      {/* Desactivar (E1): no borra nada, solo le corta el acceso (lo exigen
+          las reglas). No se puede desactivar la propia cuenta. */}
+      {!desactivada && vendedorId !== yo.id ? (
+        <>
+          <Text style={styles.etiqueta}>Acceso</Text>
+          {confirmandoDesactivar ? (
+            <View style={styles.confirmarBloque}>
+              <Text style={styles.info}>¿Desactivar la cuenta? No podrá entrar a la app. Se puede reactivar después.</Text>
+              <View style={styles.confirmar}>
+                <TextLink
+                  title="Sí, desactivar"
+                  tone="danger"
+                  onPress={() => {
+                    actualizarVendedor(vendedorId, { activo: false });
+                    setConfirmandoDesactivar(false);
+                    avisar('Cuenta desactivada');
+                  }}
+                />
+                <TextLink title="No" onPress={() => setConfirmandoDesactivar(false)} />
+              </View>
+            </View>
+          ) : (
+            <TextLink title="Desactivar cuenta" tone="danger" onPress={() => setConfirmandoDesactivar(true)} />
+          )}
+        </>
+      ) : null}
       <View style={{ height: spacing.xl }} />
       </ScrollView>
     </Screen>
@@ -151,6 +248,16 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     marginBottom: spacing.sm,
   },
+  aviso: {
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  avisoTexto: { fontSize: 14.5, color: colors.danger, fontWeight: '600' },
+  selector: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, padding: spacing.md, marginBottom: spacing.sm },
+  selectorTexto: { fontSize: 15.5, color: colors.ink, fontWeight: '600' },
+  selectorAyuda: { fontSize: 13.5, color: colors.inkSoft, marginTop: 2 },
   filaBotones: { flexDirection: 'row', gap: spacing.sm },
   pill: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingVertical: 12, alignItems: 'center' },
   pillActiva: { backgroundColor: colors.accent, borderColor: colors.accent },
@@ -171,4 +278,5 @@ const styles = StyleSheet.create({
   tiendaNombre: { fontSize: 15, fontWeight: '600', color: colors.ink },
   tiendaComuna: { fontSize: 13.5, color: colors.inkSoft, marginTop: 2 },
   confirmar: { flexDirection: 'row', gap: spacing.md },
+  confirmarBloque: { gap: spacing.sm },
 });

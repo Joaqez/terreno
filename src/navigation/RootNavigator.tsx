@@ -21,6 +21,7 @@ import AdminVendedoresScreen from '../screens/AdminVendedoresScreen';
 import AdminVisitaDetalleScreen from '../screens/AdminVisitaDetalleScreen';
 import AdminVisitasScreen from '../screens/AdminVisitasScreen';
 import CierreDiaScreen from '../screens/CierreDiaScreen';
+import ExternoInicioScreen from '../screens/ExternoInicioScreen';
 import FotoAntesScreen from '../screens/FotoAntesScreen';
 import FotoDespuesScreen from '../screens/FotoDespuesScreen';
 import HomeScreen from '../screens/HomeScreen';
@@ -98,6 +99,12 @@ const linking: LinkingOptions<RootStackParamList> = {
   // de ubicación.
   getStateFromPath(path, options) {
     const state = getStateFromPathPorDefecto(path, options);
+    // La persona de tienda (externo) solo tiene su Inicio: cualquier otra
+    // dirección (ej. /admin/tiendas escrita a mano) la lleva ahí. Igual las
+    // reglas de Firestore no le dejarían leer nada ajeno.
+    if (useTerrenoStore.getState().vendedor.rol === 'externo' && state?.routes.some((r) => r.name !== 'Home')) {
+      return getStateFromPathPorDefecto('/', options);
+    }
     const enPasoDeVisita = state?.routes.some((r) => PASOS_VISITA.includes(r.name as keyof RootStackParamList));
     if (enPasoDeVisita && !useTerrenoStore.getState().borrador) return getStateFromPathPorDefecto('/', options);
     return state;
@@ -131,6 +138,7 @@ const opcionesPasoVisita: NativeStackNavigationOptions = {
  * flujo de auth del resto de la app.
  */
 export default function RootNavigator({ autenticado }: { autenticado: boolean }) {
+  const esExterno = useTerrenoStore((s) => s.vendedor.rol === 'externo');
   return (
     <NavigationContainer linking={linking} documentTitle={{ formatter: () => 'Terreno' }}>
       <Stack.Navigator
@@ -141,7 +149,11 @@ export default function RootNavigator({ autenticado }: { autenticado: boolean })
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
-        {autenticado ? (
+        {autenticado && esExterno ? (
+          // Persona de tienda (E1): solo su Inicio. Las pantallas de los
+          // módulos se agregan aquí en las etapas siguientes.
+          <Stack.Screen name="Home" component={ExternoInicioScreen} options={{ headerShown: false }} />
+        ) : autenticado ? (
           <>
             <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
             <Stack.Screen

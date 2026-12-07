@@ -37,6 +37,18 @@ service cloud.firestore {
     function esSupervisor() {
       return habilitado() && perfil().rol == 'supervisor';
     }
+    // Externo (E1): persona de una tienda. Solo ve su tienda (`tiendaId`).
+    function esExterno() {
+      return habilitado() && perfil().rol == 'externo' && perfil().get('tiendaId', '') != '';
+    }
+    function esMiTienda(tiendaId) {
+      return esExterno() && perfil().tiendaId == tiendaId;
+    }
+    // ¿`uid` es el vendedor asignado a la tienda del externo? (su ejecutivo)
+    function esMiEjecutivo(uid) {
+      return esExterno()
+        && get(/databases/$(database)/documents/tiendas/$(perfil().tiendaId)).data.get('vendedorAsignadoId', '') == uid;
+    }
     function soloCambia(campos) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
     }
@@ -46,9 +58,20 @@ service cloud.firestore {
 
     // Perfiles: cada uno lee el suyo (también si no existe, para saber que
     // la cuenta no está habilitada); el supervisor lee y escribe todos.
+    // El externo además lee el perfil de su ejecutivo (nombre y teléfono para
+    // contactarlo). Un perfil externo siempre lleva su tienda.
     match /vendedores/{uid} {
-      allow read: if (autenticado() && request.auth.uid == uid) || esSupervisor();
-      allow write: if esSupervisor();
+      allow read: if (autenticado() && request.auth.uid == uid) || esSupervisor() || esMiEjecutivo(uid);
+      allow create, update: if esSupervisor()
+        && (request.resource.data.rol != 'externo' || request.resource.data.get('tiendaId', '') != '');
+      allow delete: if esSupervisor();
+    }
+
+    // Auditoría (E1): los supervisores dejan registro de altas, cambios de
+    // rol o tienda y desactivaciones. Nadie la edita ni la borra.
+    match /auditoria/{eventoId} {
+      allow read: if esSupervisor();
+      allow create: if esSupervisor() && request.resource.data.porId == request.auth.uid;
     }
 
     // Solicitudes de acceso ("Crear cuenta", 2026-12-07): doc id = uid. Cada
@@ -75,6 +98,8 @@ service cloud.firestore {
     // (lo hace al finalizar una visita). El resto lo cambia un supervisor.
     match /tiendas/{tiendaId} {
       allow read: if esInterno();
+      // El externo lee solo su tienda, de a un documento (no puede listar).
+      allow get: if esMiTienda(tiendaId);
       allow create: if esSupervisor()
         || (esInterno()
             && request.resource.data.get('agregadaPorVendedor', false) == true
@@ -117,8 +142,10 @@ service cloud.firestore {
     }
 
     // Catálogo: se carga con `npm run importar:productos` (cuenta supervisor).
+    // El externo lo lee completo (no trae precios ni costos) y la app le
+    // muestra solo lo de su cadena (productosParaTienda).
     match /productos/{productoId} {
-      allow read: if esInterno();
+      allow read: if esInterno() || esExterno();
       allow write: if esSupervisor();
     }
   }

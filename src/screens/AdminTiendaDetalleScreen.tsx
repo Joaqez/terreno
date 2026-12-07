@@ -63,6 +63,7 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
   }
 
   const asignado = vendedoresDisponibles.find((v) => v.id === tienda.vendedorAsignadoId);
+  const personasTienda = vendedoresDisponibles.filter((v) => v.rol === 'externo' && v.tiendaId === tienda.id);
 
   return (
     <Screen>
@@ -102,6 +103,28 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
         <Pressable style={styles.selector} onPress={() => setMostrarSelector(true)}>
           <Text style={styles.selectorTexto}>{asignado ? nombreVisible(asignado) : 'Sin asignar — tocar para elegir'}</Text>
         </Pressable>
+
+        {/* Personas de la tienda con cuenta en la app (E1, perfil externo). */}
+        <Text style={styles.etiqueta}>Personas de la tienda con cuenta ({personasTienda.length})</Text>
+        {personasTienda.length === 0 ? (
+          <Text style={styles.infoValor}>Nadie de esta tienda tiene cuenta todavía.</Text>
+        ) : (
+          personasTienda.map((p) => (
+            <Pressable
+              key={p.id}
+              style={[styles.card, styles.filaJefe, p.activo === false && { opacity: 0.6 }]}
+              onPress={() => navigation.navigate('AdminVendedorDetalle', { vendedorId: p.id })}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.jefeNombre}>{nombreVisible(p)}</Text>
+                <Text style={styles.jefeDetalle}>
+                  {p.email}
+                  {p.activo === false ? ' · desactivada' : ''}
+                </Text>
+              </View>
+            </Pressable>
+          ))
+        )}
 
         {tienda.esMinima ? (
           <>
@@ -208,7 +231,9 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
               >
                 <Text style={styles.sheetOptionText}>Sin asignar</Text>
               </Pressable>
-              {vendedoresDisponibles.map((v) => (
+              {vendedoresDisponibles
+                .filter((v) => v.rol !== 'externo' && v.activo !== false)
+                .map((v) => (
                 <Pressable
                   key={v.id}
                   style={styles.sheetOption}

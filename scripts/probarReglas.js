@@ -24,8 +24,12 @@ const USUARIOS = {
   vendedor: { rol: 'vendedor' },
   inactivo: { rol: 'vendedor', activo: false },
   externo: { rol: 'externo', tiendaId: 'copec-prueba' },
+  externoInactivo: { rol: 'externo', tiendaId: 'copec-prueba', activo: false },
+  externoSinTienda: { rol: 'externo' },
   sinPerfil: null, // cuenta de Auth sin documento en `vendedores`
 };
+// Tienda de los externos de prueba: su ejecutivo es `vendedor`.
+const TIENDA_EXTERNO = { nombre: 'Copec prueba', esMinima: true, vendedorAsignadoId: 'uid-vendedor' };
 const uidDe = (u) => `uid-${u}`;
 const correoDe = (u) => `${u.toLowerCase()}@prueba.cl`;
 const DOCS = '/databases/(default)/documents';
@@ -34,12 +38,20 @@ function mocks(usuario) {
   if (!usuario) return [];
   const ruta = `${DOCS}/vendedores/${uidDe(usuario)}`;
   const datos = USUARIOS[usuario];
-  return [
+  const lista = [
     { function: 'exists', args: [{ exactValue: ruta }], result: { value: !!datos } },
     datos
       ? { function: 'get', args: [{ exactValue: ruta }], result: { value: { data: datos } } }
       : { function: 'get', args: [{ exactValue: ruta }], result: { undefined: {} } },
   ];
+  if (datos?.tiendaId) {
+    lista.push({
+      function: 'get',
+      args: [{ exactValue: `${DOCS}/tiendas/${datos.tiendaId}` }],
+      result: { value: { data: TIENDA_EXTERNO } },
+    });
+  }
+  return lista;
 }
 
 /** usuario: clave de USUARIOS o null (sin sesión). */
@@ -130,6 +142,58 @@ const FIRESTORE = [
   }),
   caso('supervisor crea el perfil al aprobar', SI, 'supervisor', 'create', `vendedores/${uidDe('sinPerfil')}`, {
     nuevo: { nombre: 'Nuevo', email: correoDe('sinPerfil'), rol: 'vendedor', minimoDiario: 0, activo: true },
+  }),
+
+  // Perfil externo (E1)
+  caso('externo lee su tienda', SI, 'externo', 'get', 'tiendas/copec-prueba'),
+  caso('externo NO lee otra tienda', NO, 'externo', 'get', 'tiendas/copec-60512'),
+  caso('externo NO lista tiendas', NO, 'externo', 'list', 'tiendas/copec-prueba'),
+  caso('externo NO edita su tienda', NO, 'externo', 'update', 'tiendas/copec-prueba', {
+    actual: TIENDA_EXTERNO,
+    nuevo: { ...TIENDA_EXTERNO, ultimoInventario: { exhibidor: [], bodega: [], bodegaRevisada: true } },
+  }),
+  caso('externo desactivado NO lee su tienda', NO, 'externoInactivo', 'get', 'tiendas/copec-prueba'),
+  caso('externo sin tienda NO lee nada', NO, 'externoSinTienda', 'get', 'tiendas/copec-prueba'),
+  caso('externo lee el catálogo', SI, 'externo', 'list', 'productos/x'),
+  caso('externo NO edita el catálogo', NO, 'externo', 'update', 'productos/x', { actual: { nombre: 'a' }, nuevo: { nombre: 'b' } }),
+  caso('externo lee su perfil', SI, 'externo', 'get', `vendedores/${uidDe('externo')}`),
+  caso('externo lee a su ejecutivo', SI, 'externo', 'get', `vendedores/${uidDe('vendedor')}`),
+  caso('externo NO lee otros perfiles', NO, 'externo', 'get', `vendedores/${uidDe('supervisor')}`),
+  caso('externo NO lista perfiles', NO, 'externo', 'list', 'vendedores/x'),
+  caso('externo NO se cambia de tienda', NO, 'externo', 'update', `vendedores/${uidDe('externo')}`, {
+    actual: USUARIOS.externo,
+    nuevo: { ...USUARIOS.externo, tiendaId: 'copec-60512' },
+  }),
+  caso('externo NO lee jornadas', NO, 'externo', 'get', `jornadas/${hoy('externo')}`),
+  caso('externo NO crea jornadas', NO, 'externo', 'create', `jornadas/${hoy('externo')}`, {
+    nuevo: { vendedorId: uidDe('externo') },
+  }),
+  caso('externo NO registra visitas', NO, 'externo', 'create', 'visitas/v1', { nuevo: { vendedorId: uidDe('externo') } }),
+  caso('externo NO lee checklist interno', NO, 'externo', 'list', 'preguntasMantencion/x'),
+  caso('externo NO lista solicitudes', NO, 'externo', 'list', 'solicitudesAcceso/x'),
+  caso('externo NO lee auditoría', NO, 'externo', 'list', 'auditoria/x'),
+  caso('supervisor crea perfil externo con tienda', SI, 'supervisor', 'create', 'vendedores/nuevo', {
+    nuevo: { rol: 'externo', tiendaId: 'copec-prueba', nombre: 'x' },
+  }),
+  caso('supervisor NO crea perfil externo sin tienda', NO, 'supervisor', 'create', 'vendedores/nuevo', {
+    nuevo: { rol: 'externo', nombre: 'x' },
+  }),
+
+  // Auditoría
+  caso('supervisor registra en auditoría', SI, 'supervisor', 'create', 'auditoria/a1', {
+    nuevo: { accion: 'desactivar', porId: uidDe('supervisor'), cuentaId: 'x', detalle: '', en: '2026-12-07' },
+  }),
+  caso('supervisor NO registra a nombre de otro', NO, 'supervisor', 'create', 'auditoria/a1', {
+    nuevo: { accion: 'desactivar', porId: 'otro', cuentaId: 'x', detalle: '', en: '2026-12-07' },
+  }),
+  caso('supervisor NO edita la auditoría', NO, 'supervisor', 'update', 'auditoria/a1', {
+    actual: { accion: 'desactivar', porId: uidDe('supervisor') },
+    nuevo: { accion: 'reactivar', porId: uidDe('supervisor') },
+  }),
+  caso('supervisor NO borra la auditoría', NO, 'supervisor', 'delete', 'auditoria/a1', { actual: { porId: uidDe('supervisor') } }),
+  caso('supervisor lee la auditoría', SI, 'supervisor', 'list', 'auditoria/x'),
+  caso('vendedor NO registra en auditoría', NO, 'vendedor', 'create', 'auditoria/a1', {
+    nuevo: { accion: 'desactivar', porId: uidDe('vendedor'), cuentaId: 'x', detalle: '', en: '2026-12-07' },
   }),
 
   // Tiendas

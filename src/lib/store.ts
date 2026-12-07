@@ -14,6 +14,7 @@ import {
 import { db } from './firebase';
 import { escribirConCola, guardarCache, leerCache, reintentarPendientes } from './offline';
 import {
+  EventoAuditoria,
   FueraDeRango,
   InventarioTienda,
   ItemChecklist,
@@ -22,6 +23,7 @@ import {
   JornadaVendedor,
   PreguntaMantencion,
   Producto,
+  RolVendedor,
   SolicitudAcceso,
   Tienda,
   UbicacionVisita,
@@ -77,6 +79,7 @@ const productosCol = collection(db, 'productos');
 const jefesTiendaCol = collection(db, 'jefesTienda');
 const preguntasCol = collection(db, 'preguntasMantencion');
 const solicitudesCol = collection(db, 'solicitudesAcceso');
+const auditoriaCol = collection(db, 'auditoria');
 
 /** Fecha de hoy (YYYY-MM-DD) en hora de Chile. Antes se usaba
  * `toISOString()`, que es UTC: el día cambiaba a las 21:00 (20:00 en
@@ -128,6 +131,86 @@ let unsubProductos: Unsubscribe | null = null;
 let unsubJefes: Unsubscribe | null = null;
 let unsubPreguntas: Unsubscribe | null = null;
 let unsubSolicitudes: Unsubscribe | null = null;
+
+type SetEstado = (parcial: Partial<TerrenoState>) => void;
+
+/** Qué escucha la sesión actual: 'interno' o 'externo:<tiendaId>'. */
+let escuchando: string | null = null;
+
+function detenerEscuchas() {
+  unsubTiendas?.();
+  unsubTiendas = null;
+  unsubProductos?.();
+  unsubProductos = null;
+  unsubJefes?.();
+  unsubJefes = null;
+  unsubPreguntas?.();
+  unsubPreguntas = null;
+  escuchando = null;
+}
+
+/** Perfil con el que se puede entrar (lo mismo que exigen las reglas). */
+export function perfilHabilitado(perfil: Partial<Vendedor>) {
+  if (perfil.activo === false) return false;
+  if (perfil.rol === 'vendedor' || perfil.rol === 'supervisor') return true;
+  return perfil.rol === 'externo' && !!perfil.tiendaId;
+}
+
+/**
+ * Datos en vivo según el rol. Interno: todas las tiendas, catálogo, jefes y
+ * checklist (como siempre). Externo (perfil de tienda, E1 2026-12-07): solo
+ * su tienda y el catálogo. No hace nada si ya está escuchando lo mismo.
+ */
+function escucharSegunRol(set: SetEstado, rol: RolVendedor, tiendaId?: string) {
+  const clave = rol === 'externo' ? `externo:${tiendaId ?? ''}` : 'interno';
+  if (escuchando === clave) return;
+  detenerEscuchas();
+  escuchando = clave;
+
+  unsubProductos = onSnapshot(productosCol, (snap) => {
+    set({
+      productos: snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as Producto)
+        .sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    });
+  });
+
+  if (rol === 'externo') {
+    if (!tiendaId) return;
+    unsubTiendas = onSnapshot(doc(tiendasCol, tiendaId), (snap) => {
+      set({ tiendas: snap.exists() ? [{ id: snap.id, ...snap.data() } as Tienda] : [] });
+    });
+    set({ jefesTienda: [], preguntasMantencion: [] });
+    return;
+  }
+
+  // Lista de tiendas en vivo: refleja altas propias y cambios hechos desde
+  // el panel de supervisores.
+  unsubTiendas = onSnapshot(tiendasCol, (snap) => {
+    set({ tiendas: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Tienda) });
+  });
+  unsubJefes = onSnapshot(jefesTiendaCol, (snap) => {
+    set({
+      jefesTienda: snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as JefeTienda)
+        .sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    });
+  });
+  unsubPreguntas = onSnapshot(preguntasCol, (snap) => {
+    set({
+      preguntasMantencion: snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as PreguntaMantencion)
+        .sort((a, b) => a.orden - b.orden),
+    });
+  });
+}
+
+/** Perfil de otra cuenta. El externo la usa para leer a su ejecutivo (el
+ * vendedor asignado a su tienda; las reglas solo le dejan leer ese). */
+export async function leerPerfil(id: string): Promise<Vendedor | null> {
+  const snap = await getDoc(doc(vendedoresCol, id));
+  return snap.exists() ? ({ id: snap.id, ...snap.data() } as Vendedor) : null;
+}
 
 interface TerrenoState {
   vendedor: Vendedor;
@@ -188,11 +271,14 @@ interface TerrenoState {
   cargarVendedores: () => Promise<void>;
   cargarVisitasAdmin: () => Promise<void>;
   actualizarTienda: (tiendaId: string, cambios: Partial<Omit<Tienda, 'id'>>) => void;
-  actualizarVendedor: (vendedorId: string, cambios: Partial<Pick<Vendedor, 'rol' | 'minimoDiario' | 'nombre'>>) => void;
+  actualizarVendedor: (
+    vendedorId: string,
+    cambios: Partial<Pick<Vendedor, 'rol' | 'minimoDiario' | 'nombre' | 'activo' | 'tiendaId' | 'telefono'>>
+  ) => void;
   /** Solicitudes de acceso (solo se cargan para supervisores, en vivo). */
   solicitudesAcceso: SolicitudAcceso[];
   /** Crea el perfil en `vendedores` con ese rol y marca la solicitud como aprobada. */
-  aprobarSolicitud: (solicitud: SolicitudAcceso, rol: 'vendedor' | 'supervisor') => void;
+  aprobarSolicitud: (solicitud: SolicitudAcceso, rol: RolVendedor, tiendaId?: string) => void;
   rechazarSolicitud: (solicitud: SolicitudAcceso) => void;
 }
 
@@ -225,14 +311,7 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
   },
 
   cerrarSesionLocal: () => {
-    unsubTiendas?.();
-    unsubTiendas = null;
-    unsubProductos?.();
-    unsubProductos = null;
-    unsubJefes?.();
-    unsubJefes = null;
-    unsubPreguntas?.();
-    unsubPreguntas = null;
+    detenerEscuchas();
     unsubSolicitudes?.();
     unsubSolicitudes = null;
     set({
@@ -269,59 +348,55 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
         visitas: cache.visitas,
       });
     }
-    set({ cargandoInicial: false });
+    // Con el rol de la caché se puede mostrar la app al tiro. Sin él (primera
+    // vez en este equipo) se espera a leer el perfil: si no, una persona de
+    // tienda vería un instante el Inicio de vendedor.
+    if (cache?.perfil) {
+      set({
+        vendedor: { ...get().vendedor, rol: cache.perfil.rol, tiendaId: cache.perfil.tiendaId },
+        cargandoInicial: false,
+      });
+    }
 
     // Reintenta escrituras que quedaron pendientes de una sesión anterior
     // sin señal (no bloquea, no hace falta esperarla).
     reintentarPendientes();
 
-    try {
-      // Lista de tiendas en vivo: refleja altas propias y cambios hechos
-      // desde la consola de Firebase o (más adelante) un panel de supervisores.
-      unsubTiendas?.();
-      unsubTiendas = onSnapshot(tiendasCol, (snap) => {
-        set({ tiendas: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Tienda) });
-      });
-      unsubProductos?.();
-      unsubProductos = onSnapshot(productosCol, (snap) => {
-        set({
-          productos: snap.docs
-            .map((d) => ({ id: d.id, ...d.data() }) as Producto)
-            .sort((a, b) => a.nombre.localeCompare(b.nombre)),
-        });
-      });
-      unsubJefes?.();
-      unsubJefes = onSnapshot(jefesTiendaCol, (snap) => {
-        set({
-          jefesTienda: snap.docs
-            .map((d) => ({ id: d.id, ...d.data() }) as JefeTienda)
-            .sort((a, b) => a.nombre.localeCompare(b.nombre)),
-        });
-      });
-      unsubPreguntas?.();
-      unsubPreguntas = onSnapshot(preguntasCol, (snap) => {
-        set({
-          preguntasMantencion: snap.docs
-            .map((d) => ({ id: d.id, ...d.data() }) as PreguntaMantencion)
-            .sort((a, b) => a.orden - b.orden),
-        });
-      });
+    // Datos en vivo según el rol. Se arranca con el rol que quedó en caché
+    // (para que sin señal igual se conecte cuando vuelva) y se corrige si el
+    // perfil leído de Firestore dice otra cosa. Un externo solo escucha su
+    // tienda y el catálogo: escuchar todas las tiendas le daría
+    // "permission-denied" (las reglas no filtran, rechazan la consulta entera).
+    escucharSegunRol(set, cache?.perfil?.rol ?? 'vendedor', cache?.perfil?.tiendaId);
 
+    try {
       // Perfil del vendedor (rol, meta diaria) — vive aparte de Firebase Auth
       // porque Auth no tiene "rol" ni lo necesita el panel de administración
       // para listar vendedores. Desde 2026-12-07 (E0, seguridad) ya NO se crea
       // solo al primer login: antes cualquier cuenta nueva quedaba como
       // vendedor y veía todo. Sin perfil (o con `activo: false`) la cuenta no
-      // ve nada; el perfil lo crea un supervisor (o
-      // `npm run gestionar:vendedor`). Las reglas de Firestore exigen lo mismo.
+      // ve nada; el perfil lo crea un supervisor al aprobar su solicitud de
+      // acceso. Las reglas de Firestore exigen lo mismo.
       const perfilSnap = await getDoc(doc(vendedoresCol, vendedorId));
-      const perfil = perfilSnap.exists() ? (perfilSnap.data() as Partial<Vendedor> & { activo?: boolean }) : null;
-      if (!perfil || perfil.activo === false || (perfil.rol !== 'vendedor' && perfil.rol !== 'supervisor')) {
+      const perfil = perfilSnap.exists() ? (perfilSnap.data() as Partial<Vendedor>) : null;
+      if (!perfil || !perfilHabilitado(perfil)) {
         get().cerrarSesionLocal();
         set({ cuentaNoHabilitada: true, cargandoInicial: false });
         return;
       }
-      set({ vendedor: { ...get().vendedor, rol: perfil.rol, minimoDiario: perfil.minimoDiario ?? 0 } });
+      set({
+        vendedor: {
+          ...get().vendedor,
+          rol: perfil.rol!,
+          minimoDiario: perfil.minimoDiario ?? 0,
+          tiendaId: perfil.tiendaId,
+          telefono: perfil.telefono,
+        },
+        cargandoInicial: false,
+      });
+      escucharSegunRol(set, perfil.rol!, perfil.tiendaId);
+      // Un externo no tiene jornada ni visitas: hasta aquí llega su carga.
+      if (perfil.rol === 'externo') return;
 
       // Supervisores: solicitudes de acceso en vivo (aviso en Inicio y lista
       // en el panel de vendedores).
@@ -361,6 +436,7 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       // Sin señal, típicamente — la app ya sigue andando con lo que había
       // en caché; esto se reintenta solo la próxima vez que se abra.
       console.error('No se pudo sincronizar con Firestore al iniciar', err);
+      set({ cargandoInicial: false });
     }
   },
 
@@ -578,6 +654,7 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
   },
 
   actualizarVendedor: (vendedorId, cambios) => {
+    const antes = get().vendedoresDisponibles.find((v) => v.id === vendedorId);
     set({
       vendedoresDisponibles: get().vendedoresDisponibles.map((v) => (v.id === vendedorId ? { ...v, ...cambios } : v)),
     });
@@ -585,9 +662,22 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       set({ vendedor: { ...get().vendedor, ...cambios } });
     }
     escribirConCola('vendedores', vendedorId, 'update', cambios);
+
+    // Auditoría de los cambios que dan o quitan acceso (E1).
+    const yo = get().vendedor.id;
+    const tiendaNombre = (id?: string) => get().tiendas.find((t) => t.id === id)?.nombre ?? id ?? '—';
+    if (cambios.rol && cambios.rol !== antes?.rol) {
+      registrarAuditoria(yo, 'cambiar_rol', vendedorId, `${antes?.rol ?? '—'} → ${cambios.rol}`);
+    }
+    if (cambios.tiendaId && cambios.tiendaId !== antes?.tiendaId) {
+      registrarAuditoria(yo, 'cambiar_tienda', vendedorId, `${tiendaNombre(antes?.tiendaId)} → ${tiendaNombre(cambios.tiendaId)}`);
+    }
+    if (cambios.activo === false && antes?.activo !== false) registrarAuditoria(yo, 'desactivar', vendedorId, '');
+    if (cambios.activo === true && antes?.activo === false) registrarAuditoria(yo, 'reactivar', vendedorId, '');
   },
 
-  aprobarSolicitud: (solicitud, rol) => {
+  aprobarSolicitud: (solicitud, rol, tiendaId) => {
+    if (rol === 'externo' && !tiendaId) return;
     const ahora = new Date().toISOString();
     const yo = get().vendedor.id;
     const perfil: Omit<Vendedor, 'id'> = {
@@ -598,24 +688,40 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       activo: true,
       creadoPorId: yo,
       creadoEn: ahora,
+      ...(rol === 'externo' ? { tiendaId } : {}),
     };
     // Aprobada como vendedor/supervisor = es de Brand On, aunque haya marcado
     // "En una tienda" por error (el supervisor lo corrige al aprobar).
-    const resolucion = { estado: 'aprobada' as const, tipo: 'brandon' as const, resueltaPorId: yo, resueltaEn: ahora };
+    const resolucion = {
+      estado: 'aprobada' as const,
+      tipo: rol === 'externo' ? ('tienda' as const) : ('brandon' as const),
+      resueltaPorId: yo,
+      resueltaEn: ahora,
+    };
     set({
       vendedoresDisponibles: [...get().vendedoresDisponibles.filter((v) => v.id !== solicitud.id), { id: solicitud.id, ...perfil }],
       solicitudesAcceso: get().solicitudesAcceso.map((s) => (s.id === solicitud.id ? { ...s, ...resolucion } : s)),
     });
     escribirConCola('vendedores', solicitud.id, 'set', perfil);
     escribirConCola('solicitudesAcceso', solicitud.id, 'update', resolucion);
+    const tienda = get().tiendas.find((t) => t.id === tiendaId);
+    registrarAuditoria(yo, 'aprobar_solicitud', solicitud.id, rol === 'externo' ? `externo · ${tienda?.nombre ?? tiendaId}` : rol);
   },
 
   rechazarSolicitud: (solicitud) => {
     const resolucion = { estado: 'rechazada' as const, resueltaPorId: get().vendedor.id, resueltaEn: new Date().toISOString() };
     set({ solicitudesAcceso: get().solicitudesAcceso.map((s) => (s.id === solicitud.id ? { ...s, ...resolucion } : s)) });
     escribirConCola('solicitudesAcceso', solicitud.id, 'update', resolucion);
+    registrarAuditoria(get().vendedor.id, 'rechazar_solicitud', solicitud.id, solicitud.email);
   },
 }));
+
+/** Deja registro en `auditoria` (solo se crea; las reglas no dejan editar ni borrar). */
+function registrarAuditoria(porId: string, accion: EventoAuditoria['accion'], cuentaId: string, detalle: string) {
+  const ref = doc(auditoriaCol);
+  const evento: Omit<EventoAuditoria, 'id'> = { accion, porId, cuentaId, detalle, en: new Date().toISOString() };
+  escribirConCola('auditoria', ref.id, 'set', evento);
+}
 
 /** Cachea tiendas/jornada/visitas en disco cada vez que cambian, sin
  * importar qué acción los cambió — así una reapertura sin señal tiene algo
@@ -629,9 +735,11 @@ useTerrenoStore.subscribe((estado, anterior) => {
       estado.jefesTienda !== anterior.jefesTienda ||
       estado.preguntasMantencion !== anterior.preguntasMantencion ||
       estado.jornada !== anterior.jornada ||
-      estado.visitas !== anterior.visitas)
+      estado.visitas !== anterior.visitas ||
+      estado.vendedor !== anterior.vendedor)
   ) {
     guardarCache(estado.vendedor.id, {
+      perfil: { rol: estado.vendedor.rol, tiendaId: estado.vendedor.tiendaId },
       tiendas: estado.tiendas,
       productos: estado.productos,
       jefesTienda: estado.jefesTienda,

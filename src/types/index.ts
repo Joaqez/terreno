@@ -206,7 +206,9 @@ export interface JornadaVendedor {
   visitaIds: string[];
 }
 
-export type RolVendedor = 'vendedor' | 'supervisor';
+/** 'externo' = persona que trabaja en una tienda (jefe o vendedor de punto de
+ * venta, E1 2026-12-07): solo ve su tienda (`tiendaId`). Ver docs/plan-perfil-externo.md. */
+export type RolVendedor = 'vendedor' | 'supervisor' | 'externo';
 
 export interface Vendedor {
   id: string;
@@ -219,6 +221,11 @@ export interface Vendedor {
   minimoDiario: number;
   /** false = cuenta desactivada: no ve nada (lo exigen las reglas). Sin valor = activa. */
   activo?: boolean;
+  /** Solo externos: la única tienda que ve (una tienda por persona). */
+  tiendaId?: string;
+  /** Teléfono de contacto: el externo lo ve para llamar o escribir a su
+   * ejecutivo (el vendedor asignado a su tienda). Lo fija un supervisor. */
+  telefono?: string;
   /** Quién la habilitó y cuándo (desde 2026-12-07, al aprobar una solicitud). */
   creadoPorId?: string;
   creadoEn?: string; // ISO
@@ -231,6 +238,20 @@ export interface Vendedor {
  * solicitud (eso crea su perfil en `vendedores`). La persona solo puede crear
  * la suya; aprobar o rechazar lo hace un supervisor (ver firestore.rules).
  */
+/**
+ * Registro de acciones de supervisores sobre cuentas (colección `auditoria`,
+ * E1 2026-12-07). Solo se crea: las reglas no dejan editarlo ni borrarlo.
+ */
+export interface EventoAuditoria {
+  id: string;
+  accion: 'aprobar_solicitud' | 'rechazar_solicitud' | 'cambiar_rol' | 'cambiar_tienda' | 'desactivar' | 'reactivar';
+  porId: string;
+  /** uid de la cuenta afectada. */
+  cuentaId: string;
+  detalle: string;
+  en: string; // ISO
+}
+
 export interface SolicitudAcceso {
   id: string;
   nombre: string;
