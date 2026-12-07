@@ -33,6 +33,7 @@ export type RootStackParamList = {
   // Tablero de gestión de tiendas (E7)
   AdminGestion: undefined;
   AdminGaleria: undefined;
+  AdminProductos: undefined;
   // Objetivos de las tiendas (E4)
   AdminObjetivos: undefined;
   MisObjetivos: undefined;

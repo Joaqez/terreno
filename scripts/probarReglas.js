@@ -210,6 +210,14 @@ const FIRESTORE = [
   caso('externo sin tienda NO lee nada', NO, 'externoSinTienda', 'get', 'tiendas/copec-prueba'),
   caso('externo lee el catálogo', SI, 'externo', 'list', 'productos/x'),
   caso('externo NO edita el catálogo', NO, 'externo', 'update', 'productos/x', { actual: { nombre: 'a' }, nuevo: { nombre: 'b' } }),
+  caso('supervisor fija el stock mínimo', SI, 'supervisor', 'update', 'productos/x', {
+    actual: { nombre: 'a' },
+    nuevo: { nombre: 'a', stockMinimo: 5 },
+  }),
+  caso('externo NO fija el stock mínimo', NO, 'externo', 'update', 'productos/x', {
+    actual: { nombre: 'a' },
+    nuevo: { nombre: 'a', stockMinimo: 0 },
+  }),
   caso('externo lee su perfil', SI, 'externo', 'get', `vendedores/${uidDe('externo')}`),
   caso('externo lee a su ejecutivo', SI, 'externo', 'get', `vendedores/${uidDe('vendedor')}`),
   caso('externo NO lee otros perfiles', NO, 'externo', 'get', `vendedores/${uidDe('supervisor')}`),

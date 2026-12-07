@@ -372,6 +372,9 @@ interface TerrenoState {
   /** Agrega un mensaje y, si se indica, cambia el estado. */
   comentarIncidencia: (incidencia: Incidencia, texto: string, nuevoEstado?: EstadoIncidencia) => void;
 
+  /** Catálogo (supervisores): por ahora solo el stock mínimo de cada producto. */
+  actualizarProducto: (productoId: string, cambios: Pick<Producto, 'stockMinimo'>) => void;
+
   // ---- Objetivos de las tiendas (E4) ----
   configObjetivo: ConfigObjetivo;
   /** Solo supervisores (lo exigen las reglas). */
@@ -467,6 +470,12 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       escribirConCola(`incidencias/${incidencia.id}/comentarios`, comentarioRef.id, 'set', comentario);
     }
     escribirConCola('incidencias', incidencia.id, 'update', cambios);
+  },
+
+  actualizarProducto: (productoId, cambios) => {
+    set({ productos: get().productos.map((p) => (p.id === productoId ? { ...p, ...cambios } : p)) });
+    // null (no undefined) para "sin mínimo": la cola descarta los undefined.
+    escribirConCola('productos', productoId, 'update', { stockMinimo: cambios.stockMinimo ?? null });
   },
 
   guardarConfigObjetivo: (cambios) => {

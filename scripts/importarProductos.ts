@@ -78,7 +78,9 @@ async function main() {
   await signInWithEmailAndPassword(auth, process.env.SEED_EMAIL!, process.env.SEED_PASSWORD!);
 
   for (const p of productos.values()) {
-    await setDoc(doc(db, 'productos', p.sku), p);
+    // merge: actualiza nombre/marca sin borrar lo que se fija en el panel
+    // (ej. stockMinimo, desde 2026-12-07).
+    await setDoc(doc(db, 'productos', p.sku), p, { merge: true });
   }
   console.log(`Guardados: ${productos.size}`);
 

@@ -23,8 +23,9 @@ export interface Producto {
   nombre: string;
   sku: string;
   marca: string;
-  /** Unidades mínimas (exhibición + bodega) bajo las cuales el reporte de tienda avisa "inventario bajo". Sin valor = sin alerta. */
-  stockMinimo?: number;
+  /** Unidades mínimas (exhibición + bodega) por tienda bajo las cuales el reporte de tienda avisa
+   * "inventario bajo". Sin valor o null = sin alerta. Se fija en el panel (AdminProductosScreen). */
+  stockMinimo?: number | null;
 }
 
 /** Línea de un pedido. Copia nombre/sku para que el pedido siga legible si el producto cambia o se borra del catálogo. */
