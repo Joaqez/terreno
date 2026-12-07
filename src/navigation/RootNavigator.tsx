@@ -14,6 +14,7 @@ import { colors, spacing } from '../theme';
 import AdminChecklistScreen from '../screens/AdminChecklistScreen';
 import AdminJefeDetalleScreen from '../screens/AdminJefeDetalleScreen';
 import AdminGaleriaScreen from '../screens/AdminGaleriaScreen';
+import AdminMapaScreen from '../screens/AdminMapaScreen';
 import AdminProductosScreen from '../screens/AdminProductosScreen';
 import AdminBibliotecaScreen from '../screens/AdminBibliotecaScreen';
 import AdminContenidoScreen from '../screens/AdminContenidoScreen';
@@ -133,6 +134,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       AdminObjetivos: 'admin/objetivos',
       AdminGestion: 'admin/gestion',
       AdminGaleria: 'admin/fotos',
+      AdminMapa: 'admin/mapa',
       AdminProductos: 'admin/stock-minimo',
       AdminBiblioteca: 'admin/biblioteca',
       AdminContenido: 'admin/contenido',
@@ -299,6 +301,7 @@ export default function RootNavigator({ autenticado }: { autenticado: boolean })
             <Stack.Screen name="AdminObjetivos" component={AdminObjetivosScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminGestion" component={AdminGestionScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminGaleria" component={AdminGaleriaScreen} options={{ title: '' }} />
+            <Stack.Screen name="AdminMapa" component={AdminMapaScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminProductos" component={AdminProductosScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminBiblioteca" component={AdminBibliotecaScreen} options={{ title: '' }} />
             <Stack.Screen name="AdminContenido" component={AdminContenidoScreen} options={{ title: '' }} />

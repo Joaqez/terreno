@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import TarjetaObjetivo from '../components/TarjetaObjetivo';
-import { Screen, Subtitle, Title } from '../components/ui';
+import { Screen, Subtitle, TextLink, Title } from '../components/ui';
+import { avisar } from '../lib/avisos';
+import { descargarCertificado, fechaLarga } from '../lib/certificado';
 import { calcularAvance } from '../lib/objetivos';
 import { semanaISO } from '../lib/reportes';
 import { fechaHoyChile, useTerrenoStore } from '../lib/store';
@@ -19,6 +21,27 @@ type Props = NativeStackScreenProps<RootStackParamList, 'MisObjetivos'>;
 export default function MisObjetivosScreen(_: Props) {
   const { reportesTienda, configObjetivo: c } = useTerrenoStore();
   const avance = calcularAvance(reportesTienda, c, semanaISO(fechaHoyChile()));
+  const tienda = useTerrenoStore((s) => s.tiendas.find((t) => t.id === s.vendedor.tiendaId));
+  const [generando, setGenerando] = useState<number | null>(null);
+
+  // Certificado del ciclo (D9): PDF generado en el celular, sin servidor.
+  async function descargar(ciclo: number, completadoEn: string) {
+    if (generando != null) return;
+    setGenerando(ciclo);
+    try {
+      await descargarCertificado({
+        reconocimiento: c.reconocimiento,
+        tienda: tienda?.nombre ?? 'Tu tienda',
+        ciclo,
+        reportesRequeridos: c.reportesRequeridos,
+        completadoEn,
+      });
+    } catch {
+      avisar('No se pudo generar el certificado', 'error');
+    } finally {
+      setGenerando(null);
+    }
+  }
 
   return (
     <Screen>
@@ -50,10 +73,15 @@ export default function MisObjetivosScreen(_: Props) {
                 <Text style={styles.cicloTitulo}>
                   {c.reconocimiento} · ciclo {ciclo.numero}
                 </Text>
-                <Text style={styles.cicloFecha}>
-                  Completado el{' '}
-                  {new Date(ciclo.completadoEn).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })}
-                </Text>
+                <Text style={styles.cicloFecha}>Completado el {fechaLarga(ciclo.completadoEn)}</Text>
+                {Platform.OS === 'web' ? (
+                  <View style={{ marginTop: spacing.xs, alignSelf: 'flex-start' }}>
+                    <TextLink
+                      title={generando === ciclo.numero ? 'Generando…' : 'Descargar certificado (PDF)'}
+                      onPress={() => descargar(ciclo.numero, ciclo.completadoEn)}
+                    />
+                  </View>
+                ) : null}
               </View>
             </View>
           ))

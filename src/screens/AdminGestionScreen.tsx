@@ -1,7 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
+import Chips from '../components/Chips';
+import { PrimaryButton, Screen, Subtitle, TextLink, Title } from '../components/ui';
 import { avisar } from '../lib/avisos';
 import { exportarTablero } from '../lib/exportar';
 import { calcularIndicadores, Filtros, Semaforo } from '../lib/indicadores';
@@ -149,6 +150,7 @@ export default function AdminGestionScreen({ navigation }: Props) {
 
         {/* Semáforo */}
         <Text style={styles.etiqueta}>Tiendas ({ind.tiendas.length})</Text>
+        {Platform.OS === 'web' ? <TextLink title="Ver en el mapa →" onPress={() => navigation.navigate('AdminMapa', { vista: 'reportes' })} /> : null}
         <Text style={styles.ayuda}>Verde: reportó en los últimos 7 días · amarillo: 8 a 14 · rojo: más de 14 o nunca.</Text>
         {ind.tiendas.length === 0 ? <Text style={styles.vacio}>Ninguna tienda con estos filtros.</Text> : null}
         {ind.tiendas.map((f) => (
@@ -215,18 +217,6 @@ export default function AdminGestionScreen({ navigation }: Props) {
   );
 }
 
-function Chips({ opciones, valor, onCambiar }: { opciones: [string, string][]; valor: string; onCambiar: (v: string) => void }) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-      {opciones.map(([v, texto]) => (
-        <Pressable key={v} style={[styles.chip, valor === v && styles.chipActivo]} onPress={() => onCambiar(v)}>
-          <Text style={[styles.chipTexto, valor === v && styles.chipTextoActivo]}>{texto}</Text>
-        </Pressable>
-      ))}
-    </ScrollView>
-  );
-}
-
 function Kpi({ titulo, valor, detalle, alerta }: { titulo: string; valor: string; detalle: string; alerta?: boolean }) {
   return (
     <View style={styles.kpi}>
@@ -239,10 +229,6 @@ function Kpi({ titulo, valor, detalle, alerta }: { titulo: string; valor: string
 
 const styles = StyleSheet.create({
   filtros: { gap: spacing.sm, marginBottom: spacing.sm },
-  chip: { minHeight: 36, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: 999, justifyContent: 'center', backgroundColor: colors.bgElevated },
-  chipActivo: { backgroundColor: colors.accent, borderColor: colors.accent },
-  chipTexto: { fontSize: 14, color: colors.ink, fontWeight: '600' },
-  chipTextoActivo: { color: colors.accentInk },
   grilla: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   kpi: { flexBasis: '48%', flexGrow: 1, backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md },
   kpiTitulo: { fontSize: 12.5, fontWeight: '700', color: colors.inkSoft, textTransform: 'uppercase', letterSpacing: 0.3 },

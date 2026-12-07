@@ -139,7 +139,8 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Panel: vendedores separados en "Equipo Brand On" y "Personas de tiendas"; en el detalle, "Su tienda" (cambiar), "Teléfono" para internos (lo ve el externo) y "Desactivar / Reactivar cuenta" para todos. La ficha de tienda lista sus personas con cuenta; el selector de vendedor asignado ya no muestra externos.
 - `auditoria`: aprobar, rechazar, cambiar rol, cambiar tienda, desactivar, reactivar.
 - Reglas: 102 pruebas (27 nuevas). El externo lee su tienda (de a un documento), el catálogo completo (no trae precios; la app filtra por cadena), su perfil y el de su ejecutivo; nada más.
-- Pendiente para después: enlazar la cuenta con un jefe de `jefesTienda`; si se le cambia la tienda o se desactiva con la app abierta, el cambio se ve al volver a abrirla.
+- **Enlace con jefe de tienda (2026-12-07):** en el detalle de la cuenta (panel) se enlaza con un jefe activo de su tienda (primero los que coinciden por correo o nombre; un jefe no puede estar enlazado a dos cuentas) o se registra como jefe nuevo con los datos de la cuenta. Queda en `Vendedor.jefeTiendaId` ('' = sin enlace); la ficha del jefe muestra la cuenta. Cambiar la tienda suelta el enlace. Sin cambios en reglas.
+- Pendiente: si se le cambia la tienda o se desactiva con la app abierta, el cambio se ve al volver a abrirla.
 
 ### E2 — Reporte de tienda (L) · necesita D1
 - Pasos: stock por SKU del catálogo de la cadena, agrupado por línea como hoy, con exhibición y bodega, total calculado, quiebre (0 en ambos) y "hay en bodega, falta en exhibición"; exhibidor con `preguntasExhibicion`; fotos (varias, comprimidas, con fecha, reemplazables); observaciones; resumen y enviar.
@@ -176,7 +177,7 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Tarjeta "Mi objetivo", historial de ciclos, insignia y certificado al completar.
 - Pruebas automáticas del cálculo (sin Firebase): 3 aprobados en una semana → cuentan 2; 8 en 4 semanas → ciclo cerrado; rechazado → no suma; corrección → no duplica; cambio de semana a las 00:00 de Chile.
 
-**Estado: ✅ HECHA (2026-12-07). Reglas publicadas (ver ids abajo). ✅ En producción desde el 2026-12-07; probado por el usuario.** D5 = **por tienda** (suman los reportes aprobados de todas las personas de la tienda). D9 = insignia en la app (certificado PDF quedó para después).
+**Estado: ✅ HECHA (2026-12-07). Reglas publicadas (ver ids abajo). ✅ En producción desde el 2026-12-07; probado por el usuario.** D5 = **por tienda** (suman los reportes aprobados de todas las personas de la tienda). D9 = insignia en la app + **certificado PDF** por ciclo ("Descargar certificado" en Objetivo de la tienda, solo web; desde 2026-12-07): se dibuja en un canvas y se arma un PDF de una página en el celular (`src/lib/certificado.ts`), sin librerías ni servidor.
 - Cálculo en `src/lib/objetivos.ts` (`calcularAvance`), puro y determinista: aprobados ordenados por `semana` del envío original y `creadoEn` (no depende del orden de aprobación); máximo N por semana; separación mínima opcional; "desde" opcional; cada N contados cierra un ciclo. No se guarda ningún contador: se recalcula igual en el celular y en el panel. Lo protegido en el servidor es que solo un supervisor aprueba.
 - Configuración en `objetivos/actual` (`AdminObjetivosScreen`: requeridos, máximo por semana, días mínimos, desde, texto del reconocimiento). Sin documento valen 8 / 2 / 0 / todos / "Tienda al día". Por ahora una sola configuración para todas las tiendas.
 - `TarjetaObjetivo` (X de 8, barra, %, esta semana X de 2, faltan, pendientes de aprobación, felicitación 7 días después de cerrar un ciclo) en el inicio de la tienda, en `MisObjetivosScreen` (reglas explicadas y ciclos completados) y en la ficha de tienda del panel. `AdminObjetivosScreen` lista el avance de cada tienda con personas con cuenta.
@@ -221,7 +222,8 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - **Exportar a Excel** (web): hojas Tiendas, Reportes (una fila por producto, con EAN), Quiebres por producto e Incidencias, según los filtros; sin correos ni teléfonos. `xlsx` pasó de devDependencies a dependencies. Probado con los datos reales (`calcularIndicadores` + `exportarTablero` desde un script).
 - Cálculos en `src/lib/indicadores.ts` (puros), sobre lo ya cargado: últimos 500 reportes, incidencias abiertas y hasta 300 resueltas.
 - **Segunda parte (2026-12-07):** `AdminGaleriaScreen` ("Fotos de exhibidores": fotos de reportes de tienda y de antes/después de visitas, filtros por origen, cadena, período y tienda; abre el reporte o la visita) y `EvolucionStock` en la ficha de tienda (unidades por sabor en los últimos 6 reportes aprobados, cambio entre los dos últimos, quiebres en rojo).
-- **Sigue pendiente:** mapa de tiendas (OpenStreetMap), ranking de participación, filtros por región/comuna/marca/producto.
+- **Mapa de tiendas (2026-12-07):** `AdminMapaScreen` (Administración → "Mapa de tiendas", y "Ver en el mapa" desde Gestión) con Leaflet + OpenStreetMap (gratis, sin clave; solo web). Vista "Visitas": todas las tiendas por la última visita o gestión (verde ≤ 7 días, amarillo 8–30, rojo más o ninguna entre las últimas 1000). Vista "Reportes de tienda": el semáforo del tablero. Filtros por cadena, Santiago/región y vendedor; huecas = ubicación por confirmar; al tocar una se ve su detalle y el link a la ficha.
+- **Sigue pendiente:** ranking de participación, filtros por comuna/marca/producto.
 
 ### E8 — Servidor y notificaciones (M) · necesita D8
 - Cloud Functions en `southamerica-west1`: correo (con un proveedor a definir), push web (en iPhone solo con la app agregada a pantalla de inicio), recordatorio semanal de reporte, "tienda sin actividad", corrección de cuestionarios en servidor.

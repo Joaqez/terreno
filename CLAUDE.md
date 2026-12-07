@@ -649,7 +649,11 @@ app. **No está implementado ni diseñado todavía.** Antes de construirlo:
   exhibidor (preguntas del checklist marcadas "Reporte de tiendas" en el
   panel: `preguntasMantencion` ahora tiene `paraVendedores`/`paraTiendas`),
   sube 1 a 5 fotos (detecta repetidas) y envía. Colección `reportesTienda`;
-  es inventario declarado, no toca Bsale. Detalle en el plan, E2. Cualquier cuenta se puede
+  es inventario declarado, no toca Bsale. Detalle en el plan, E2. Una cuenta
+  de tienda se puede **enlazar con su ficha de jefe** (`Vendedor.jefeTiendaId`,
+  desde el detalle de la cuenta). El panel tiene un **mapa de tiendas**
+  (Leaflet + OpenStreetMap, gratis y sin clave, solo web: `MapaLeaflet.web.tsx`;
+  la rueda del mouse no hace zoom para no atrapar el scroll). Cualquier cuenta se puede
   desactivar desde el panel (`activo: false`, no se borra), y los cambios de
   acceso quedan en la colección `auditoria`.
 - Las reglas de Firestore y Storage (`firestore.rules`, `storage.rules`) se

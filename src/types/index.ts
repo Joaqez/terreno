@@ -431,6 +431,9 @@ export interface Vendedor {
   /** Teléfono de contacto: el externo lo ve para llamar o escribir a su
    * ejecutivo (el vendedor asignado a su tienda). Lo fija un supervisor. */
   telefono?: string;
+  /** Solo externos: el jefe de `jefesTienda` que es esta persona, si ya estaba
+   * registrado por los vendedores. '' o sin valor = sin enlazar. */
+  jefeTiendaId?: string;
   /** Quién la habilitó y cuándo (desde 2026-12-07, al aprobar una solicitud). */
   creadoPorId?: string;
   creadoEn?: string; // ISO

@@ -376,7 +376,7 @@ interface TerrenoState {
   actualizarTienda: (tiendaId: string, cambios: Partial<Omit<Tienda, 'id'>>) => void;
   actualizarVendedor: (
     vendedorId: string,
-    cambios: Partial<Pick<Vendedor, 'rol' | 'minimoDiario' | 'nombre' | 'activo' | 'tiendaId' | 'telefono'>>
+    cambios: Partial<Pick<Vendedor, 'rol' | 'minimoDiario' | 'nombre' | 'activo' | 'tiendaId' | 'telefono' | 'jefeTiendaId'>>
   ) => void;
   /** Solicitudes de acceso (solo se cargan para supervisores, en vivo). */
   solicitudesAcceso: SolicitudAcceso[];

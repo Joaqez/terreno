@@ -1,4 +1,5 @@
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import SelectorTienda from '../components/SelectorTienda';
@@ -7,6 +8,7 @@ import { colors, radius, spacing } from '../theme';
 import { avisar } from '../lib/avisos';
 import { nombreVisible, SIN_META_DIARIA, useTerrenoStore } from '../lib/store';
 import { RootStackParamList } from '../navigation/types';
+import { JefeTienda } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AdminVendedorDetalle'>;
 
@@ -114,10 +116,12 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
             onElegir={(t) => {
               setEligiendoTienda(false);
               if (t.id === vendedor.tiendaId) return;
-              actualizarVendedor(vendedorId, { tiendaId: t.id });
+              // El jefe enlazado era de la tienda anterior: se suelta.
+              actualizarVendedor(vendedorId, { tiendaId: t.id, ...(vendedor.jefeTiendaId ? { jefeTiendaId: '' } : {}) });
               avisar(`Ahora ve ${t.nombre}`);
             }}
           />
+          {suTienda ? <EnlaceJefe vendedorId={vendedorId} /> : null}
         </>
       ) : (
         <>
@@ -266,6 +270,111 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
       <View style={{ height: spacing.xl }} />
       </ScrollView>
     </Screen>
+  );
+}
+
+/**
+ * Enlace con un jefe de `jefesTienda` (2026-12-07): los vendedores suelen
+ * haber registrado ya a esta persona en sus visitas. Enlazarla junta en el
+ * panel su cuenta con su ficha de jefe (contacto e historial de visitas).
+ */
+function EnlaceJefe({ vendedorId }: { vendedorId: string }) {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { vendedoresDisponibles, jefesTienda, actualizarVendedor, crearJefeTienda } = useTerrenoStore();
+  const [eligiendo, setEligiendo] = useState(false);
+  const cuenta = vendedoresDisponibles.find((v) => v.id === vendedorId);
+  if (!cuenta?.tiendaId) return null;
+
+  const enlazado = cuenta.jefeTiendaId ? jefesTienda.find((j) => j.id === cuenta.jefeTiendaId) : undefined;
+  // Jefes de su tienda que no están enlazados a otra cuenta; primero los que
+  // coinciden por correo o nombre.
+  const ocupados = new Set(
+    vendedoresDisponibles.filter((v) => v.id !== vendedorId && v.jefeTiendaId).map((v) => v.jefeTiendaId)
+  );
+  const normalizar = (s?: string) =>
+    (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const coincide = (j: JefeTienda) =>
+    (!!j.email && normalizar(j.email) === normalizar(cuenta.email)) ||
+    (!cuenta.nombre.includes('@') && normalizar(j.nombre) === normalizar(cuenta.nombre));
+  const candidatos = jefesTienda
+    .filter((j) => j.tiendaId === cuenta.tiendaId && j.activo && !ocupados.has(j.id))
+    .sort((a, b) => Number(coincide(b)) - Number(coincide(a)) || a.nombre.localeCompare(b.nombre));
+
+  function enlazar(j: JefeTienda) {
+    actualizarVendedor(vendedorId, { jefeTiendaId: j.id });
+    setEligiendo(false);
+    avisar(`Enlazada con ${j.nombre}`);
+  }
+
+  return (
+    <>
+      <Text style={styles.etiqueta}>Jefe de tienda</Text>
+      {enlazado ? (
+        <View style={styles.confirmarBloque}>
+          <Pressable style={styles.selector} onPress={() => navigation.navigate('AdminJefeDetalle', { jefeId: enlazado.id })}>
+            <Text style={styles.selectorTexto}>{enlazado.nombre}</Text>
+            <Text style={styles.selectorAyuda}>
+              {[enlazado.telefono, enlazado.email].filter(Boolean).join(' · ') || 'Sin contacto registrado'}
+              {enlazado.activo ? '' : ' · dado de baja'} · Toca para ver su ficha.
+            </Text>
+          </Pressable>
+          <TextLink
+            title="Quitar enlace"
+            tone="danger"
+            onPress={() => {
+              actualizarVendedor(vendedorId, { jefeTiendaId: '' });
+              avisar('Enlace quitado');
+            }}
+          />
+        </View>
+      ) : !eligiendo ? (
+        <View style={styles.confirmarBloque}>
+          <Text style={styles.info}>
+            Sin enlazar.{' '}
+            {candidatos.some(coincide)
+              ? `Puede ser ${candidatos.find(coincide)!.nombre}, que los vendedores ya registraron en esta tienda.`
+              : 'Si los vendedores ya la registraron como jefe de esta tienda, enlázala para juntar su ficha con su cuenta.'}
+          </Text>
+          <TextLink title="Enlazar con un jefe de tienda" onPress={() => setEligiendo(true)} />
+        </View>
+      ) : (
+        <View style={styles.confirmarBloque}>
+          <View style={styles.lista}>
+            {candidatos.map((j, i) => (
+              <Pressable key={j.id} style={[styles.fila, i > 0 && styles.filaBorde]} onPress={() => enlazar(j)}>
+                <View style={styles.filaTexto}>
+                  <Text style={styles.tiendaNombre}>
+                    {j.nombre}
+                    {coincide(j) ? '  · coincide' : ''}
+                  </Text>
+                  <Text style={styles.tiendaComuna}>
+                    {[j.telefono, j.email].filter(Boolean).join(' · ') || 'Sin contacto'}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+            <Pressable
+              style={[styles.fila, candidatos.length > 0 && styles.filaBorde]}
+              onPress={() =>
+                enlazar(
+                  crearJefeTienda(cuenta.tiendaId!, {
+                    nombre: nombreVisible(cuenta),
+                    telefono: cuenta.telefono,
+                    email: cuenta.email,
+                  })
+                )
+              }
+            >
+              <View style={styles.filaTexto}>
+                <Text style={[styles.tiendaNombre, { color: colors.accent }]}>+ No está: registrarla como jefe nuevo</Text>
+                <Text style={styles.tiendaComuna}>Con su nombre y correo de la cuenta</Text>
+              </View>
+            </Pressable>
+          </View>
+          <TextLink title="Cancelar" onPress={() => setEligiendo(false)} />
+        </View>
+      )}
+    </>
   );
 }
 

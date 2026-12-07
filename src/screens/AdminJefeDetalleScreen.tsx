@@ -27,6 +27,8 @@ export default function AdminJefeDetalleScreen({ navigation, route }: Props) {
   const jefe = jefesTienda.find((j) => j.id === jefeId);
   const tienda = tiendas.find((t) => t.id === jefe?.tiendaId);
   const visitas = visitasAdmin.filter((v) => v.jefeTiendaId === jefeId);
+  // Cuenta de tienda enlazada con este jefe (se enlaza en el detalle de la cuenta).
+  const cuenta = vendedoresDisponibles.find((v) => v.rol === 'externo' && v.jefeTiendaId === jefeId);
 
   useEffect(() => {
     if (!vendedoresDisponibles.length) cargarVendedores();
@@ -77,6 +79,14 @@ export default function AdminJefeDetalleScreen({ navigation, route }: Props) {
                 : `${formatearFecha(jefe.creadoEn)} por ${nombreVendedor(jefe.creadoPorId)}`
             }
           />
+          {cuenta ? (
+            <Pressable onPress={() => navigation.navigate('AdminVendedorDetalle', { vendedorId: cuenta.id })}>
+              <Linea
+                etiqueta="Cuenta en la app"
+                valor={`${cuenta.email}${cuenta.activo === false ? ' (desactivada)' : ''} →`}
+              />
+            </Pressable>
+          ) : null}
           {jefe.actualizadoEn ? (
             <Linea
               etiqueta="Última edición"
