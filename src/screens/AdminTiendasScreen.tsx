@@ -57,6 +57,7 @@ export default function AdminTiendasScreen({ navigation }: Props) {
 
       <View style={{ marginBottom: spacing.md, flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg, rowGap: spacing.sm }}>
         <TextLink title="Gestión de tiendas (indicadores y Excel) →" onPress={() => navigation.navigate('AdminGestion')} />
+        <TextLink title="Fotos de exhibidores →" onPress={() => navigation.navigate('AdminGaleria')} />
         <TextLink title="Ver visitas →" onPress={() => navigation.navigate('AdminVisitas')} />
         <TextLink
           title={reportesPorRevisar.length ? `Reportes de tiendas (${reportesPorRevisar.length} por revisar) →` : 'Reportes de tiendas →'}

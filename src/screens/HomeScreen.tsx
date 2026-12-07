@@ -46,6 +46,12 @@ export default function HomeScreen({ navigation }: Props) {
           </Text>
         </Pressable>
       )}
+      {/* Vendedor: lo que reportan las personas de sus tiendas (2026-12-07). */}
+      {vendedor.rol === 'vendedor' && misTiendas.size > 0 && (
+        <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminReportes')}>
+          <Text style={styles.pieAdmin}>Reportes de mis tiendas</Text>
+        </Pressable>
+      )}
       {vendedor.rol === 'supervisor' && reportesPorRevisar.length > 0 && (
         <Pressable style={styles.pieBoton} onPress={() => navigation.navigate('AdminReportes')}>
           <Text style={styles.pieSolicitudes}>

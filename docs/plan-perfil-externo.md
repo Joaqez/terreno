@@ -168,7 +168,7 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - `revision` + `historial` en el reporte; cada decisión queda también en `auditoria`.
 - Reglas: 131 pruebas (8 nuevas). Solo un supervisor revisa; el autor solo reenvía una corrección sin tocar el historial.
 - **Mejora de la cola (2026-12-07):** al revisar la prueba de E2 se vio que, si el servidor rechazaba un envío por algo que no fuera falta de señal, la cola no avisaba nada, y que solo reintentaba al abrir la app. Ahora avisa esos rechazos, reintenta al volver la señal, y el historial muestra "Sin enviar todavía" con el error. (Esa prueba no tuvo falla: el usuario llegó al último paso pero no envió; se verificó además en vivo que Alejandro puede crear reportes.)
-- Pendiente para después: que el vendedor asignado vea los reportes de sus tiendas (por ahora solo el panel).
+- El vendedor asignado ve los reportes de sus tiendas (2026-12-07): link "Reportes de mis tiendas" en su Inicio, misma pantalla del panel filtrada a sus tiendas y sin botones de revisión.
 
 ### E4 — Objetivos y reconocimiento (M) · necesita D5, D9
 - Configuración en el panel (`objetivos`) sin valores fijos en el código.
@@ -212,7 +212,8 @@ Tamaño relativo: S = pequeña, M = mediana, L = grande.
 - Semáforo por tienda (verde ≤ 7 días desde el último reporte, amarillo 8–14, rojo más o nunca) con avance del objetivo e incidencias; quiebres por producto (del último reporte aprobado de cada tienda: quiebre y reponer de bodega); cumplimiento por cadena y por vendedor.
 - **Exportar a Excel** (web): hojas Tiendas, Reportes (una fila por producto, con EAN), Quiebres por producto e Incidencias, según los filtros; sin correos ni teléfonos. `xlsx` pasó de devDependencies a dependencies. Probado con los datos reales (`calcularIndicadores` + `exportarTablero` desde un script).
 - Cálculos en `src/lib/indicadores.ts` (puros), sobre lo ya cargado: últimos 500 reportes, incidencias abiertas y hasta 300 resueltas.
-- **Queda para una segunda vuelta:** mapa de tiendas (OpenStreetMap), galería de fotos de exhibición, evolución del stock por tienda y comparación entre períodos, ranking de participación, filtros por región/comuna/marca/producto.
+- **Segunda parte (2026-12-07):** `AdminGaleriaScreen` ("Fotos de exhibidores": fotos de reportes de tienda y de antes/después de visitas, filtros por origen, cadena, período y tienda; abre el reporte o la visita) y `EvolucionStock` en la ficha de tienda (unidades por sabor en los últimos 6 reportes aprobados, cambio entre los dos últimos, quiebres en rojo).
+- **Sigue pendiente:** mapa de tiendas (OpenStreetMap), ranking de participación, filtros por región/comuna/marca/producto.
 
 ### E8 — Servidor y notificaciones (M) · necesita D8
 - Cloud Functions en `southamerica-west1`: correo (con un proveedor a definir), push web (en iPhone solo con la app agregada a pantalla de inicio), recordatorio semanal de reporte, "tienda sin actividad", corrección de cuestionarios en servidor.

@@ -7,6 +7,7 @@ import JefeTiendaModal from '../components/JefeTiendaModal';
 import VisitaFila, { formatearFecha, formatearHora } from '../components/VisitaFila';
 import { FilaReporte } from './AdminReportesScreen';
 import { FilaIncidencia } from './IncidenciasScreen';
+import EvolucionStock from '../components/EvolucionStock';
 import TarjetaObjetivo from '../components/TarjetaObjetivo';
 import { calcularAvance } from '../lib/objetivos';
 import { semanaISO } from '../lib/reportes';
@@ -32,6 +33,7 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
     cargarReportesAdmin,
     configObjetivo,
     incidencias,
+    productos,
   } = useTerrenoStore();
   const tienda = tiendas.find((t) => t.id === tiendaId);
   const [mostrarSelector, setMostrarSelector] = React.useState(false);
@@ -216,6 +218,14 @@ export default function AdminTiendaDetalleScreen({ navigation, route }: Props) {
             avance={calcularAvance(reportesDeTienda, configObjetivo, semanaISO(fechaHoyChile()))}
             reconocimiento={configObjetivo.reconocimiento}
           />
+        ) : null}
+
+        {/* Evolución del stock declarado (E7), si alguien de la tienda reporta. */}
+        {personasTienda.length || reportesDeTienda.length ? (
+          <>
+            <Text style={styles.etiqueta}>Evolución del stock</Text>
+            <EvolucionStock reportes={reportesDeTienda} productos={productos} />
+          </>
         ) : null}
 
         {/* Incidencias sin resolver de la tienda (E5). */}

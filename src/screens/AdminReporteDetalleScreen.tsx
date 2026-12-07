@@ -26,8 +26,10 @@ const TEXTO_DECISION: Record<RevisionReporte['estado'], string> = {
  */
 export default function AdminReporteDetalleScreen({ navigation, route }: Props) {
   const { reporteId } = route.params;
-  const { reportesAdmin, reportesPorRevisar, cargarReportesAdmin, cargandoReportesAdmin, tiendas, productos, revisarReporte } =
+  const { reportesAdmin, reportesPorRevisar, cargarReportesAdmin, cargandoReportesAdmin, tiendas, productos, revisarReporte, vendedor } =
     useTerrenoStore();
+  // El vendedor lo ve para preparar su visita; aprobar es solo de supervisores.
+  const esSupervisor = vendedor.rol === 'supervisor';
   const reporte = reportesAdmin.find((r) => r.id === reporteId) ?? reportesPorRevisar.find((r) => r.id === reporteId);
   const nombres = useMemo(() => nombresCortos(productos), [productos]);
   const [decidiendo, setDecidiendo] = useState<'rechazado' | 'requiere_correccion' | null>(null);
@@ -72,7 +74,7 @@ export default function AdminReporteDetalleScreen({ navigation, route }: Props) 
         </Subtitle>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Badge tone={TONO_ESTADO_REPORTE[reporte.estado]}>{TEXTO_ESTADO_REPORTE[reporte.estado]}</Badge>
-          {tienda ? (
+          {tienda && esSupervisor ? (
             <TextLink title="Ver tienda →" onPress={() => navigation.navigate('AdminTiendaDetalle', { tiendaId: tienda.id })} />
           ) : null}
         </View>
@@ -146,7 +148,7 @@ export default function AdminReporteDetalleScreen({ navigation, route }: Props) 
           </>
         ) : null}
 
-        {reporte.estado === 'enviado' ? (
+        {reporte.estado === 'enviado' && esSupervisor ? (
           <View style={styles.acciones}>
             {decidiendo ? (
               <>

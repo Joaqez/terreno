@@ -17,25 +17,34 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AdminReportes'>;
  * de prueba se muestran igual (durante el piloto son los únicos).
  */
 export default function AdminReportesScreen({ navigation }: Props) {
-  const { reportesPorRevisar, reportesAdmin, cargarReportesAdmin, cargandoReportesAdmin, tiendas } = useTerrenoStore();
-  const [vista, setVista] = useState<'revisar' | 'todos'>('revisar');
+  const { reportesPorRevisar, reportesAdmin, cargarReportesAdmin, cargandoReportesAdmin, tiendas, vendedor } = useTerrenoStore();
+  // Un vendedor (no supervisor) ve solo los reportes de sus tiendas, sin aprobar (2026-12-07).
+  const esSupervisor = vendedor.rol === 'supervisor';
+  const [vista, setVista] = useState<'revisar' | 'todos'>(esSupervisor ? 'revisar' : 'todos');
+  const misTiendas = new Set(tiendas.filter((t) => t.vendedorAsignadoId === vendedor.id).map((t) => t.id));
 
   useEffect(() => {
     cargarReportesAdmin();
   }, [cargarReportesAdmin]);
 
-  const lista = vista === 'revisar' ? reportesPorRevisar : reportesAdmin;
+  const lista = esSupervisor ? (vista === 'revisar' ? reportesPorRevisar : reportesAdmin) : reportesAdmin.filter((r) => misTiendas.has(r.tiendaId));
   const nombreTienda = (id: string) => tiendas.find((t) => t.id === id)?.nombre ?? id;
 
   return (
     <Screen>
-      <Title>Reportes de tiendas</Title>
-      <Subtitle>Lo que informan las personas de las tiendas. Solo los supervisores los aprueban.</Subtitle>
+      <Title>{esSupervisor ? 'Reportes de tiendas' : 'Reportes de mis tiendas'}</Title>
+      <Subtitle>
+        {esSupervisor
+          ? 'Lo que informan las personas de las tiendas. Solo los supervisores los aprueban.'
+          : 'Stock y estado del exhibidor que informan las personas de tus tiendas. Úsalo antes de visitarlas.'}
+      </Subtitle>
 
+      {esSupervisor ? (
       <View style={styles.tabs}>
         <Tab texto={`Por revisar (${reportesPorRevisar.length})`} activa={vista === 'revisar'} onPress={() => setVista('revisar')} />
         <Tab texto="Todos" activa={vista === 'todos'} onPress={() => setVista('todos')} />
       </View>
+      ) : null}
 
       {vista === 'todos' && cargandoReportesAdmin && !reportesAdmin.length ? <ActivityIndicator color={colors.accent} /> : null}
 
