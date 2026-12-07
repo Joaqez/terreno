@@ -211,6 +211,17 @@ incluida Pronto Costanera E0, `copec-64079`, que era de José Tomás — este
 quedó sin tiendas). Sus 4 anteriores (Parque Arauco, Providencia 2501,
 Chicureo, Chamisero) quedaron **sin asignar**. Quedó: Benjamín 71, Santi 15,
 44 de Santiago sin asignar.
+**Ruta Sur de Santi (2026-12-07, PDF "Ruta_Sur_Santiago_gestion", 7–11 dic):**
+para que pudiera visitar tiendas de región como si fueran de Santiago, las
+39 que ya existían se marcaron `esMinima: true` y se le asignaron (27 con
+dirección por km quedaron `ubicacionPorConfirmar`), y se **crearon 165
+tiendas nuevas** desde el PDF (ids `<cadena>-<código>`, más
+`directo-natalia-kamadi`; `origenImportacion: 'ruta-sur-2026-12'`,
+coordenadas de Google marcadas "por confirmar" para no bloquear visitas, y
+la prioridad y gestión especial en `notas`). Santi quedó con 229 tiendas de
+visita presencial. Respaldo del estado anterior de las 39 fuera del repo.
+**Al terminar la ruta** hay que decidir si esas tiendas vuelven a "región"
+(`esMinima: false`) y a quién quedan asignadas.
 **2026-12-02:** pasaron de Benjamín a Santi 8 Aramco (Salida Norte, Camberra,
 Ruta 68, Hugo Bravo, Pajaritos/Riesco, Ciudad Satélite, Intermodal La
 Cisterna, Gran Avenida P.10). Santi conserva sus Copec. Quedó: Santi 25,
