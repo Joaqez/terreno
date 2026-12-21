@@ -200,6 +200,34 @@ export default function AdminVendedorDetalleScreen({ navigation, route }: Props)
             </>
           )}
 
+          <Text style={styles.etiqueta}>Fotos de la visita</Text>
+          {/* Para quien abre canales nuevos: tiendas sin nuestro exhibidor (2026-12-21). */}
+          <View style={[styles.filaBotones, { marginBottom: spacing.md }]}>
+            <Pressable
+              style={[styles.pill, !vendedor.puedeOmitirFotos && styles.pillActiva]}
+              onPress={() => {
+                if (!vendedor.puedeOmitirFotos) return;
+                actualizarVendedor(vendedorId, { puedeOmitirFotos: false });
+                avisar('Fotos obligatorias');
+              }}
+            >
+              <Text style={[styles.pillTexto, !vendedor.puedeOmitirFotos && styles.pillTextoActivo]}>Obligatorias</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.pill, vendedor.puedeOmitirFotos && styles.pillActiva]}
+              onPress={() => {
+                if (vendedor.puedeOmitirFotos) return;
+                actualizarVendedor(vendedorId, { puedeOmitirFotos: true });
+                avisar('Puede marcar "No aplica"');
+              }}
+            >
+              <Text style={[styles.pillTexto, vendedor.puedeOmitirFotos && styles.pillTextoActivo]}>Puede marcar "No aplica"</Text>
+            </Pressable>
+          </View>
+          {vendedor.puedeOmitirFotos ? (
+            <Text style={styles.info}>En las fotos de antes y después verá un botón "No aplica" (tiendas nuevas sin exhibidor).</Text>
+          ) : null}
+
           <Text style={styles.etiqueta}>Tiendas asignadas ({tiendasAsignadas.length})</Text>
           <Text style={styles.info}>Para asignarle una tienda, búscala en "Administración de tiendas".</Text>
           {tiendasAsignadas.length === 0 ? (

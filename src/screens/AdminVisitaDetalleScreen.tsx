@@ -190,8 +190,8 @@ export default function AdminVisitaDetalleScreen({ navigation, route }: Props) {
 
         {visita.modo === 'presencial' ? (
           <>
-            <Foto titulo="Foto antes" url={visita.fotoAntesUrl} />
-            <Foto titulo="Foto después" url={visita.fotoDespuesUrl} />
+            <Foto titulo="Foto antes" url={visita.fotoAntesUrl} noAplica={visita.fotoAntesNoAplica} />
+            <Foto titulo="Foto después" url={visita.fotoDespuesUrl} noAplica={visita.fotoDespuesNoAplica} />
           </>
         ) : null}
 
@@ -223,7 +223,7 @@ function Linea({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   );
 }
 
-function Foto({ titulo, url }: { titulo: string; url?: string }) {
+function Foto({ titulo, url, noAplica }: { titulo: string; url?: string; noAplica?: boolean }) {
   return (
     <>
       <Text style={styles.etiqueta}>{titulo}</Text>
@@ -234,7 +234,7 @@ function Foto({ titulo, url }: { titulo: string; url?: string }) {
         </Pressable>
       ) : (
         <View style={[styles.foto, styles.sinFoto]}>
-          <Text style={styles.ayudaFoto}>Sin foto</Text>
+          <Text style={styles.ayudaFoto}>{noAplica ? 'No aplica (el vendedor la omitió)' : 'Sin foto'}</Text>
         </View>
       )}
     </>

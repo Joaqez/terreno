@@ -2,7 +2,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useEffect } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import CuadroFoto from '../components/CuadroFoto';
-import { PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
+import { GhostButton, PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
 import { colors, spacing } from '../theme';
 import { calcularDistanciaKm } from '../lib/distancia';
 import { useFotoConSubida } from '../lib/useFotoConSubida';
@@ -14,7 +14,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'FotoAntes'>;
 
 export default function FotoAntesScreen({ navigation, route }: Props) {
   const { tiendaId } = route.params;
-  const { tiendas, jornada, actualizarBorrador, borrador } = useTerrenoStore();
+  const { tiendas, jornada, actualizarBorrador, borrador, vendedor } = useTerrenoStore();
   const tienda = tiendas.find((t) => t.id === tiendaId);
   const { fotoUri, fotoUrl, subiendo, error, capturar } = useFotoConSubida(
     borrador?.tiendaId === tiendaId ? borrador.fotoAntesUrl : undefined
@@ -66,10 +66,20 @@ export default function FotoAntesScreen({ navigation, route }: Props) {
           disabled={!fotoUrl || subiendo}
           loading={subiendo}
           onPress={() => {
-            actualizarBorrador({ fotoAntesUrl: fotoUrl! });
+            actualizarBorrador({ fotoAntesUrl: fotoUrl!, fotoAntesNoAplica: false });
             navigation.navigate('JefeTienda', { tiendaId });
           }}
         />
+        {/* Solo perfiles con `puedeOmitirFotos` (ej. tiendas nuevas sin exhibidor). */}
+        {vendedor.puedeOmitirFotos && !fotoUrl && !subiendo ? (
+          <GhostButton
+            title="No aplica (la tienda no tiene nuestro exhibidor)"
+            onPress={() => {
+              actualizarBorrador({ fotoAntesUrl: undefined, fotoAntesNoAplica: true });
+              navigation.navigate('JefeTienda', { tiendaId });
+            }}
+          />
+        ) : null}
       </View>
     </Screen>
   );

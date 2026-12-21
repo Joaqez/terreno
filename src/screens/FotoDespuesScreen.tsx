@@ -2,7 +2,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import CuadroFoto from '../components/CuadroFoto';
-import { PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
+import { GhostButton, PrimaryButton, Screen, Subtitle, Title } from '../components/ui';
 import { colors, radius, spacing } from '../theme';
 import { useFotoConSubida } from '../lib/useFotoConSubida';
 import { useTerrenoStore } from '../lib/store';
@@ -12,7 +12,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'FotoDespues'>;
 
 export default function FotoDespuesScreen({ navigation, route }: Props) {
   const { tiendaId, tipo } = route.params;
-  const { jornada, borrador, actualizarBorrador } = useTerrenoStore();
+  const { jornada, borrador, actualizarBorrador, vendedor } = useTerrenoStore();
   const b = borrador?.tiendaId === tiendaId ? borrador : null;
   const { fotoUri, fotoUrl, subiendo, error, capturar } = useFotoConSubida(b?.fotoDespuesUrl);
 
@@ -46,10 +46,20 @@ export default function FotoDespuesScreen({ navigation, route }: Props) {
           disabled={!fotoUrl || subiendo}
           loading={subiendo}
           onPress={() => {
-            actualizarBorrador({ fotoDespuesUrl: fotoUrl! });
+            actualizarBorrador({ fotoDespuesUrl: fotoUrl!, fotoDespuesNoAplica: false });
             navigation.navigate('Observaciones', { tiendaId, tipo });
           }}
         />
+        {/* Solo perfiles con `puedeOmitirFotos` (ej. tiendas nuevas sin exhibidor). */}
+        {vendedor.puedeOmitirFotos && !fotoUrl && !subiendo ? (
+          <GhostButton
+            title="No aplica (la tienda no tiene nuestro exhibidor)"
+            onPress={() => {
+              actualizarBorrador({ fotoDespuesUrl: undefined, fotoDespuesNoAplica: true });
+              navigation.navigate('Observaciones', { tiendaId, tipo });
+            }}
+          />
+        ) : null}
       </View>
     </Screen>
   );

@@ -387,6 +387,10 @@ export interface Visita {
   fueraDeRango?: FueraDeRango;
   fotoAntesUrl?: string;
   fotoDespuesUrl?: string;
+  /** El vendedor (con `Vendedor.puedeOmitirFotos`) tocó "No aplica" en esa foto
+   * (ej. tienda nueva que aún no tiene nuestro exhibidor). */
+  fotoAntesNoAplica?: boolean;
+  fotoDespuesNoAplica?: boolean;
   observaciones?: string;
   /** Con qué jefe de tienda se habló. Sin valor = el vendedor tocó "Omitir"
    * (o es una visita anterior a 2026-11-16). El nombre se copia para que siga
@@ -426,6 +430,10 @@ export interface Vendedor {
   minimoDiario: number;
   /** false = cuenta desactivada: no ve nada (lo exigen las reglas). Sin valor = activa. */
   activo?: boolean;
+  /** Si es true, en las fotos de la visita ve el botón "No aplica" (ej. José
+   * Luis, que abre canales nuevos: tiendas sin nuestro exhibidor). Lo fija un
+   * supervisor desde el panel; sin valor = las fotos son obligatorias. */
+  puedeOmitirFotos?: boolean;
   /** Solo externos: la única tienda que ve (una tienda por persona). */
   tiendaId?: string;
   /** Teléfono de contacto: el externo lo ve para llamar o escribir a su

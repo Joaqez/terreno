@@ -72,6 +72,9 @@ export interface BorradorVisita {
   pedidoManual?: Record<string, number>;
   fotoAntesUrl?: string;
   fotoDespuesUrl?: string;
+  /** "No aplica" en la foto (solo si el perfil tiene `puedeOmitirFotos`). */
+  fotoAntesNoAplica?: boolean;
+  fotoDespuesNoAplica?: boolean;
   jefeTiendaId?: string;
   jefeTiendaNombre?: string;
   checklist?: ItemChecklist[];
@@ -376,7 +379,7 @@ interface TerrenoState {
   actualizarTienda: (tiendaId: string, cambios: Partial<Omit<Tienda, 'id'>>) => void;
   actualizarVendedor: (
     vendedorId: string,
-    cambios: Partial<Pick<Vendedor, 'rol' | 'minimoDiario' | 'nombre' | 'activo' | 'tiendaId' | 'telefono' | 'jefeTiendaId'>>
+    cambios: Partial<Pick<Vendedor, 'rol' | 'minimoDiario' | 'nombre' | 'activo' | 'tiendaId' | 'telefono' | 'jefeTiendaId' | 'puedeOmitirFotos'>>
   ) => void;
   /** Solicitudes de acceso (solo se cargan para supervisores, en vivo). */
   solicitudesAcceso: SolicitudAcceso[];
@@ -666,6 +669,7 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
           minimoDiario: perfil.minimoDiario ?? 0,
           tiendaId: perfil.tiendaId,
           telefono: perfil.telefono,
+          puedeOmitirFotos: perfil.puedeOmitirFotos === true,
         },
         cargandoInicial: false,
       });
@@ -903,6 +907,9 @@ export const useTerrenoStore = create<TerrenoState>((set, get) => ({
       pedido: b.pedido,
       fotoAntesUrl: b.fotoAntesUrl,
       fotoDespuesUrl: b.fotoDespuesUrl,
+      // JSON de la cola offline: solo se escribe si aplica.
+      ...(b.fotoAntesNoAplica ? { fotoAntesNoAplica: true } : {}),
+      ...(b.fotoDespuesNoAplica ? { fotoDespuesNoAplica: true } : {}),
       jefeTiendaId: b.jefeTiendaId,
       jefeTiendaNombre: b.jefeTiendaNombre,
       checklist: b.checklist,
